@@ -1,0 +1,302 @@
+{
+  "$defs": {
+    "BoardUpdated": {
+      "additionalProperties": false,
+      "description": "Browser -> agent: the board changed (debounced). `rev` increases monotonically.",
+      "properties": {
+        "graph": {
+          "$ref": "#/$defs/DesignGraph"
+        },
+        "rev": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "board.updated",
+          "default": "board.updated",
+          "type": "string"
+        },
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "v",
+        "type",
+        "rev",
+        "graph"
+      ],
+      "title": "BoardUpdated",
+      "type": "object"
+    },
+    "ChatMessage": {
+      "additionalProperties": false,
+      "description": "Browser -> agent: the candidate typed instead of speaking.",
+      "properties": {
+        "text": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "type": "string"
+        },
+        "type": {
+          "const": "chat.message",
+          "default": "chat.message",
+          "type": "string"
+        },
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "v",
+        "type",
+        "text"
+      ],
+      "title": "ChatMessage",
+      "type": "object"
+    },
+    "Component": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "client",
+            "gateway",
+            "load_balancer",
+            "service",
+            "cache",
+            "database",
+            "queue",
+            "blob_store",
+            "cdn",
+            "box"
+          ],
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "label",
+        "tags"
+      ],
+      "title": "Component",
+      "type": "object"
+    },
+    "Connection": {
+      "additionalProperties": false,
+      "description": "Edge between components. Field names match React Flow edges.",
+      "properties": {
+        "label": {
+          "default": "",
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "label"
+      ],
+      "title": "Connection",
+      "type": "object"
+    },
+    "CreateSessionRequest": {
+      "properties": {
+        "level": {
+          "$ref": "#/$defs/Level"
+        },
+        "problem_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "level"
+      ],
+      "title": "CreateSessionRequest",
+      "type": "object"
+    },
+    "CreateSessionResponse": {
+      "properties": {
+        "livekit_url": {
+          "type": "string"
+        },
+        "problem": {
+          "$ref": "#/$defs/ProblemPublic"
+        },
+        "room": {
+          "type": "string"
+        },
+        "session_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "token": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "room",
+        "livekit_url",
+        "token",
+        "problem"
+      ],
+      "title": "CreateSessionResponse",
+      "type": "object"
+    },
+    "DesignGraph": {
+      "additionalProperties": false,
+      "properties": {
+        "components": {
+          "items": {
+            "$ref": "#/$defs/Component"
+          },
+          "type": "array"
+        },
+        "connections": {
+          "items": {
+            "$ref": "#/$defs/Connection"
+          },
+          "type": "array"
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "components",
+        "connections",
+        "notes"
+      ],
+      "title": "DesignGraph",
+      "type": "object"
+    },
+    "Level": {
+      "enum": [
+        "easy",
+        "medium",
+        "hard"
+      ],
+      "title": "Level",
+      "type": "string"
+    },
+    "ProblemPublic": {
+      "description": "The part of a problem that may be shown to the candidate.",
+      "properties": {
+        "duration_min": {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "level": {
+          "$ref": "#/$defs/Level"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "scale": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              }
+            ]
+          },
+          "type": "object"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "level",
+        "title",
+        "duration_min",
+        "prompt",
+        "scale"
+      ],
+      "title": "ProblemPublic",
+      "type": "object"
+    }
+  },
+  "description": "Wrapper so json-schema-to-typescript emits one file with every contract type.",
+  "properties": {
+    "create_session_request": {
+      "$ref": "#/$defs/CreateSessionRequest"
+    },
+    "create_session_response": {
+      "$ref": "#/$defs/CreateSessionResponse"
+    },
+    "data_message": {
+      "discriminator": {
+        "mapping": {
+          "board.updated": "#/$defs/BoardUpdated",
+          "chat.message": "#/$defs/ChatMessage"
+        },
+        "propertyName": "type"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/BoardUpdated"
+        },
+        {
+          "$ref": "#/$defs/ChatMessage"
+        }
+      ]
+    },
+    "level": {
+      "$ref": "#/$defs/Level"
+    },
+    "problem": {
+      "$ref": "#/$defs/ProblemPublic"
+    }
+  },
+  "required": [
+    "data_message",
+    "problem",
+    "level",
+    "create_session_request",
+    "create_session_response"
+  ],
+  "title": "Contracts",
+  "type": "object"
+}

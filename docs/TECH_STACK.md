@@ -1,0 +1,78 @@
+# Tech stack
+
+## Summary
+
+| Concern | Choice | Notes |
+|---|---|---|
+| Server language | **Python 3.12+** everywhere (uv workspace) | One language for API, agent, shared models, prompts, evals |
+| Frontend | **Vite + React + TypeScript + Tailwind**, built to static files | Node only at build time; FastAPI (or a CDN) serves `dist/` |
+| Whiteboard | **React Flow (`@xyflow/react`, MIT)** | Matches the typed node/edge mock (DESIGN.md) |
+| Voice transport | **LiveKit** (WebRTC) | Cloud or self-hosted; agent joins the room |
+| Voice agent | **LiveKit Agents (Python)** | VAD, turn detection, barge-in, streaming pipeline |
+| VAD / turn-taking | Silero VAD + LiveKit turn-detector | Both open models, run locally in the agent |
+| LLM | **Open-weight models via OpenAI-compatible providers** (Groq, DeepSeek, …) | Per-call-site choice, see below |
+| STT | Candidates: **Whisper on Groq** (open, cheap) vs Deepgram (streaming) | Decided by Phase 1 latency test |
+| TTS | Candidates: **Kokoro** (open, self-hosted) vs Cartesia | Decided by Phase 1 latency/quality test |
+| API | **FastAPI** + Pydantic v2 | |
+| DB | **PostgreSQL**, SQLAlchemy 2.0 async + Alembic | JSONB for board graphs |
+| Jobs | **Procrastinate** (Postgres-backed task queue) | No Redis needed |
+| Contracts | Pydantic → JSON Schema → generated TS types | Python is the single source of truth |
+| Observability | OpenTelemetry (LiveKit Agents emits per-turn metrics) | Track latency + tokens + cost per session |
+
+## Why this shape
+
+- **Python on every server**: the agent must be Python (LiveKit Agents' most mature SDK). Putting the
+  API in Python too means one set of Pydantic models for problems, rubric, design graph and debrief.
+  It also means one prompts folder and one eval harness, used by both the live agent and the scoring job.
+- **TS only in the browser**: the whiteboard and the WebRTC client are JS libraries, so some JS always reaches the
+  browser. A typed React app is the most robust way to build a drag-heavy UI. It ships as static files,
+  so there's no Node server to run.
+
+## LLM strategy: cheap open models, chosen per call site by eval
+
+All providers are called through the OpenAI-compatible API. The agent uses LiveKit's OpenAI plugin
+pointed at the provider; the API's scoring job uses the `openai` Python SDK with `base_url`. Switching
+provider or model is a config change in `packages/core/llm_config.yaml`:
+
+```yaml
+interviewer: { provider: groq,     model: <fast instruct model>, max_tokens: 200 }
+observer:    { provider: groq,     model: <fast instruct model>, response_format: json }
+scoring:     { provider: deepseek, model: <reasoning model>,     response_format: json }
+```
+
+| Call site | Calls / 45-min session | What matters | Starting candidates |
+|---|---|---|---|
+| Interviewer (live turns) | ~80 | **Time-to-first-token**, persona/level discipline, not leaking answers | Groq-hosted open models (very fast inference); Cerebras as alternative |
+| Board Observer | ~40 | Judgment on design relevance, said-vs-drawn contradictions | Same as interviewer; a larger open model if it misses eval scenarios |
+| Debrief scoring | 1 | Calibrated, evidence-cited judgment. Latency doesn't matter | DeepSeek reasoning model (strong and cheap) |
+
+Cost: open models on these providers should put LLM spend at **cents per session**. Phase 1 logs real
+tokens × current prices per call site. Don't trust estimates until then. STT/TTS will probably
+cost more than the LLM, which is why open STT/TTS candidates are in the Phase 1 test.
+
+Things to handle with open models:
+- **Structured output**: JSON-mode support and quality vary by provider/model. Always validate with
+  Pydantic and retry once with the validation error.
+- **Instruction discipline**: smaller models are more likely to over-help (give the design away) or ramble.
+  The eval set has explicit "didn't leak the answer" and "≤ 3 sentences" checks.
+- **Data handling**: DeepSeek's first-party API processes data in China. Interview transcripts are user data,
+  so check this against your privacy policy. The same open weights are also served by US/EU hosts
+  (Groq, Together, Fireworks…), which is the fallback if that's a concern.
+- **Rate limits**: free/low tiers can be hit by a single live session. Load-test before launch.
+- **Fallback**: configure a secondary provider per call site (e.g. Groq → Together) for outages.
+
+Premium closed models (Anthropic, OpenAI, Google) stay out of the default config. They're only worth
+considering for scoring if no open model reaches the eval bar there.
+
+## Decision log
+
+| # | Decision | Status |
+|---|---|---|
+| D1 | Agent joins the LiveKit room; board updates over the LiveKit data channel | Proposed |
+| D2 | Whiteboard is React Flow; the LLM sees typed graph state (no screenshots) | Accepted (from mock) |
+| D3 | Observer is a separate async LLM call feeding a queue; the interviewer decides when to speak | Proposed |
+| D4 | Problems and rubrics are versioned YAML in-repo | Proposed |
+| D5 | Python on all servers (FastAPI API + agent), shared `packages/core` | **Accepted** |
+| D6 | Frontend: Vite + React + TS, static build; Node only at build time | **Accepted** |
+| D7 | LLMs: open-weight models via cheap OpenAI-compatible providers; model per call site picked by eval | **Accepted** (models TBD in Phase 1–2) |
+| D8 | STT/TTS: open (Groq Whisper, Kokoro) vs commercial (Deepgram, Cartesia) | Open, decided by the Phase 1 test |

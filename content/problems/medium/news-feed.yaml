@@ -1,0 +1,19 @@
+id: news-feed
+level: medium
+title: News Feed
+duration_min: 45
+prompt: >
+  Design the home feed for a social network: users follow others and see a ranked feed of their posts.
+scale: {}         # medium: candidate must ask
+requirements_hidden:
+  - 300M DAU, average 200 follows, some accounts with 50M followers
+  - Feed load p99 < 300 ms
+  - New posts visible to followers within ~5 s
+expected_components: [api_gateway, post_service, fanout_workers, feed_cache, graph_store, queue, blob_store]
+deep_dive_topics:
+  - Fan-out on write vs read, and the hybrid for celebrities
+  - Feed cache structure and pagination
+strong_answer_includes:
+  - Hybrid fan-out with an explicit celebrity threshold
+  - Cursor-based pagination
+rubric: system-design

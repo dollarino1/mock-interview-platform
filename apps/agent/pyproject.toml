@@ -1,0 +1,14 @@
+[project]
+name = "interview-agent"
+version = "0.1.0"
+description = "LiveKit voice agent: the interviewer Kai"
+requires-python = ">=3.12"
+dependencies = [
+    "interview-core",
+    "livekit-agents>=1.9",
+    "python-dotenv>=1.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

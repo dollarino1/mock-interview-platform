@@ -1,0 +1,50 @@
+@import "tailwindcss";
+
+/* Design tokens ported from docs/design/reference-mock.html (:root). Dark theme only. */
+@theme {
+  --color-page: #020002;
+  --color-navy: #061120;
+  --color-panel: #111111;
+  --color-chat: #101112;
+  --color-card: #0c0b0d;
+  --color-surface: #242627;
+  --color-field: #292a2c;
+
+  --color-ink: #f8f8f8;
+  --color-ink-accent: #6394d7;
+  --color-ink-eyebrow: #9882b5;
+  --color-ink-muted: #999999;
+  --color-ink-subtle: #888888;
+
+  --color-btn: #4982e8;
+  --color-btn-hover: #6394d7;
+  --color-btn-outline: #355277;
+  --color-hairline: #242124;
+  --color-line: #333333;
+  --color-line-input: #444444;
+
+  --color-geo-blue: #587feb;
+  --color-geo-purple: #9965d9;
+  --color-geo-orange: #ed874f;
+  --color-geo-cream: #fff9e9;
+  --color-geo-yellow: #f3d96a;
+  --color-geo-green: #62bd89;
+  --color-geo-pink: #d964c4;
+  --color-geo-red: #df7365;
+
+  --font-sans: "Arimo", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "Roboto Mono", monospace;
+
+  --radius-pill: 40px;
+  --radius-panel: 15px;
+  --radius-card: 12px;
+  --radius-sm: 8px;
+}
+
+html,
+body {
+  height: 100%;
+  background-color: var(--color-page);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}

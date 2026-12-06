@@ -1,0 +1,23 @@
+# Provider + model per call site. Model IDs are placeholders until the Phase 1 bake-off:
+# verify current IDs on the provider's model list before relying on them.
+providers:
+  groq:
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+  deepseek:
+    base_url: https://api.deepseek.com
+    api_key_env: DEEPSEEK_API_KEY
+
+call_sites:
+  interviewer:
+    provider: groq
+    model: llama-3.3-70b-versatile
+    max_tokens: 200
+  observer:
+    provider: groq
+    model: llama-3.3-70b-versatile
+    max_tokens: 400
+  scoring:
+    provider: deepseek
+    model: deepseek-reasoner
+    max_tokens: 8000

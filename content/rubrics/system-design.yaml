@@ -1,0 +1,14 @@
+# Shared rubric; per-level anchors define the bar. Scores 1-5.
+dimensions:
+  - id: requirements
+    anchors:
+      easy:   { 3: "Lists core features and asks at least one scale question" }
+      medium: { 3: "Separates functional/non-functional; asks for read/write ratio and latency targets" }
+      hard:   { 3: "Drives scoping, identifies consistency and durability requirements unprompted" }
+  - id: estimation
+  - id: high_level_design
+  - id: data_modeling
+  - id: scalability_reliability
+  - id: tradeoffs
+  - id: communication
+# TODO(phase 4): fill anchors 1-5 for every dimension x level.

@@ -1,0 +1,14 @@
+[project]
+name = "interview-core"
+version = "0.1.0"
+description = "Shared contracts, content loading and LLM config for the mock interview platform"
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.9",
+    "pyyaml>=6.0",
+    "openai>=1.50",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

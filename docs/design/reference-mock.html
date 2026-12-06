@@ -1,0 +1,1514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interview Cake — Mock System Design with Kai</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Arimo:wght@400;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      /* Grounds */
+      --bg-page: #020002;
+      --bg-navy: #061120;
+      --bg-panel: #111111;
+      --bg-chat: #101112;
+      --bg-card: #0c0b0d;
+      --bg-surface: #242627;
+      --bg-input: #292a2c;
+
+      /* Ink */
+      --ink-primary: #f8f8f8;
+      --ink-white: #ffffff;
+      --ink-accent: #6394d7;
+      --ink-eyebrow: #9882b5;
+      --ink-muted: #999999;
+      --ink-subtle: #888888;
+      --ink-dark: #111111;
+
+      /* Buttons & Borders */
+      --btn-primary: #4982e8;
+      --btn-primary-hover: #6394d7;
+      --btn-secondary: #518fe6;
+      --btn-outline: #355277;
+      --hairline: #242124;
+      --border-panel: #333333;
+      --border-input: #444444;
+
+      /* Geometric Graphic Art Palette */
+      --geo-blue: #587feb;
+      --geo-purple: #9965d9;
+      --geo-orange: #ed874f;
+      --geo-cream: #fff9e9;
+      --geo-yellow: #f3d96a;
+      --geo-green: #62bd89;
+      --geo-pink: #d964c4;
+      --geo-red: #df7365;
+      --geo-grey: #aaaaaa;
+      --geo-outline: #111111;
+
+      /* Typography */
+      --font-sans: 'Arimo', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'Roboto Mono', monospace;
+
+      /* Radii */
+      --radius-pill: 40px;
+      --radius-panel: 15px;
+      --radius-card: 12px;
+      --radius-sm: 8px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      background-color: var(--bg-page);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 22px;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* App Shell */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* Top Bar */
+    .topbar {
+      height: 60px;
+      flex-shrink: 0;
+      background-color: var(--bg-page);
+      border-bottom: 1px solid var(--hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      z-index: 30;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+      color: var(--ink-primary);
+    }
+
+    .brand-name {
+      font-size: 18px;
+      line-height: 22px;
+      font-weight: 700;
+      letter-spacing: -0.4px;
+    }
+
+    .topbar-divider {
+      width: 1px;
+      height: 20px;
+      background-color: var(--hairline);
+    }
+
+    .session-meta {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .problem-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ink-primary);
+    }
+
+    .timer-badge {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--ink-eyebrow);
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-panel);
+      border-radius: var(--radius-pill);
+      padding: 4px 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background-color: var(--geo-green);
+    }
+
+    .topbar-nav {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background-color: var(--bg-card);
+      border: 1px solid var(--hairline);
+      border-radius: var(--radius-pill);
+      padding: 4px;
+    }
+
+    .nav-tab {
+      background: transparent;
+      border: none;
+      color: var(--ink-muted);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 400;
+      padding: 6px 14px;
+      border-radius: var(--radius-pill);
+      cursor: pointer;
+      transition: color 150ms ease, background-color 150ms ease;
+    }
+
+    .nav-tab:hover {
+      color: var(--ink-primary);
+    }
+
+    .nav-tab.active {
+      background-color: var(--bg-surface);
+      color: var(--ink-white);
+      font-weight: 700;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 38px;
+      padding: 0 18px;
+      border-radius: var(--radius-pill);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 400;
+      cursor: pointer;
+      transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 120ms ease;
+    }
+
+    .pill-btn:active {
+      transform: scale(0.98);
+    }
+
+    .pill-btn-outline {
+      background: transparent;
+      border: 1px solid var(--btn-outline);
+      color: var(--ink-white);
+    }
+
+    .pill-btn-outline:hover {
+      border-color: var(--ink-accent);
+      color: var(--ink-white);
+    }
+
+    .pill-btn-outline.active {
+      background-color: var(--bg-navy);
+      border-color: var(--btn-primary);
+      color: var(--ink-white);
+    }
+
+    .pill-btn-primary {
+      background-color: var(--btn-primary);
+      border: 1px solid var(--btn-primary);
+      color: var(--ink-white);
+    }
+
+    .pill-btn-primary:hover {
+      background-color: var(--btn-primary-hover);
+      border-color: var(--btn-primary-hover);
+    }
+
+    .pill-btn-danger {
+      background: transparent;
+      border: 1px solid var(--border-panel);
+      color: var(--ink-muted);
+    }
+
+    .pill-btn-danger:hover {
+      border-color: var(--geo-red);
+      color: var(--geo-red);
+    }
+
+    /* Main Workspace */
+    .workspace {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Left Tool Rail */
+    .tool-rail {
+      width: 60px;
+      flex-shrink: 0;
+      background-color: var(--bg-card);
+      border-right: 1px solid var(--hairline);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px 0;
+      gap: 10px;
+      z-index: 20;
+    }
+
+    .tool-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--ink-muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+    }
+
+    .tool-btn:hover {
+      background-color: var(--bg-surface);
+      color: var(--ink-white);
+    }
+
+    .tool-btn.active {
+      background-color: var(--bg-navy);
+      border-color: var(--btn-primary);
+      color: var(--ink-accent);
+    }
+
+    .tool-sep {
+      width: 24px;
+      height: 1px;
+      background-color: var(--hairline);
+      margin: 4px 0;
+    }
+
+    .tool-swatch {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      border: 1.5px solid var(--geo-outline);
+    }
+
+    /* Center Canvas */
+    .canvas-stage {
+      flex: 1;
+      position: relative;
+      background-color: var(--bg-page);
+      background-image: radial-gradient(var(--hairline) 1.25px, transparent 1.25px);
+      background-size: 24px 24px;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* Prompt Strip (top left of canvas) */
+    .prompt-chip {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      background-color: var(--bg-panel);
+      border: 1px solid var(--border-panel);
+      border-radius: var(--radius-card);
+      padding: 10px 14px;
+      max-width: 340px;
+      z-index: 15;
+    }
+
+    .prompt-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 14px;
+      letter-spacing: 0.3px;
+      color: var(--ink-eyebrow);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .prompt-text {
+      font-size: 13px;
+      line-height: 18px;
+      color: var(--ink-primary);
+    }
+
+    /* SVG Connectors Layer */
+    .connectors-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    /* Geometric Architecture Nodes */
+    .nodes-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+    }
+
+    .geo-node {
+      position: absolute;
+      min-width: 148px;
+      border-radius: 10px;
+      border: 2px solid var(--geo-outline);
+      cursor: grab;
+      transition: transform 120ms ease;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .geo-node:active {
+      cursor: grabbing;
+    }
+
+    .geo-node.selected {
+      outline: 2px solid var(--ink-white);
+      outline-offset: 3px;
+    }
+
+    .geo-node-top {
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .geo-node-title {
+      font-size: 14px;
+      line-height: 18px;
+      font-weight: 700;
+      color: var(--geo-outline);
+    }
+
+    .geo-node-glyph {
+      width: 22px;
+      height: 22px;
+      border-radius: 5px;
+      background-color: rgba(17, 17, 17, 0.14);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--geo-outline);
+      flex-shrink: 0;
+    }
+
+    .geo-node-bar {
+      background-color: var(--bg-panel);
+      border-top: 2px solid var(--geo-outline);
+      padding: 5px 12px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 14px;
+      color: var(--ink-muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .geo-node-bar span:last-child {
+      color: var(--ink-primary);
+    }
+
+    /* Node geometric color themes */
+    .theme-yellow .geo-node-top { background-color: var(--geo-yellow); }
+    .theme-blue .geo-node-top   { background-color: var(--geo-blue); }
+    .theme-purple .geo-node-top { background-color: var(--geo-purple); }
+    .theme-orange .geo-node-top { background-color: var(--geo-orange); }
+    .theme-green .geo-node-top  { background-color: var(--geo-green); }
+    .theme-pink .geo-node-top   { background-color: var(--geo-pink); }
+    .theme-cream .geo-node-top  { background-color: var(--geo-cream); }
+
+    /* TOP-RIGHT PET INTERVIEWER WIDGET */
+    .pet-interviewer {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      width: 316px;
+      background-color: var(--bg-navy);
+      border: 1px solid var(--border-panel);
+      border-radius: var(--radius-panel);
+      padding: 14px;
+      z-index: 25;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .pet-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .pet-avatar-stage {
+      width: 68px;
+      height: 68px;
+      border-radius: 12px;
+      background-color: var(--bg-page);
+      border: 1px solid var(--border-panel);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .pet-svg {
+      width: 58px;
+      height: 58px;
+      display: block;
+    }
+
+    /* Pet animations */
+    .pet-head {
+      transform-origin: 32px 34px;
+      transition: transform 200ms ease;
+    }
+
+    .pet-interviewer.is-speaking .pet-head {
+      animation: petBob 0.55s ease-in-out infinite alternate;
+    }
+
+    .pet-mouth-open {
+      opacity: 0;
+      transform-origin: 32px 41px;
+    }
+
+    .pet-interviewer.is-speaking .pet-mouth-open {
+      opacity: 1;
+      animation: petTalk 0.24s steps(2, end) infinite;
+    }
+
+    .pet-interviewer.is-speaking .pet-mouth-closed {
+      opacity: 0;
+    }
+
+    .pet-eyes {
+      transform-origin: 32px 31px;
+      animation: petBlink 4.2s infinite;
+    }
+
+    @keyframes petBob {
+      0%   { transform: translateY(0px) rotate(-1deg); }
+      100% { transform: translateY(-2px) rotate(1.5deg); }
+    }
+
+    @keyframes petTalk {
+      0%   { transform: scaleY(0.5); }
+      100% { transform: scaleY(1.2); }
+    }
+
+    @keyframes petBlink {
+      0%, 94%, 100% { transform: scaleY(1); }
+      96%           { transform: scaleY(0.1); }
+    }
+
+    .pet-meta {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .pet-name-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+
+    .pet-name {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ink-white);
+    }
+
+    .pet-status-pill {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      line-height: 14px;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      padding: 2px 8px;
+      border-radius: var(--radius-pill);
+      background-color: var(--bg-surface);
+      color: var(--ink-muted);
+      border: 1px solid var(--border-panel);
+    }
+
+    .pet-interviewer.is-speaking .pet-status-pill {
+      background-color: rgba(88, 127, 235, 0.2);
+      border-color: var(--geo-blue);
+      color: var(--ink-white);
+    }
+
+    .pet-role {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 15px;
+      color: var(--ink-eyebrow);
+    }
+
+    /* Streamed Speech Box */
+    .pet-speech-box {
+      background-color: var(--bg-panel);
+      border: 1px solid var(--border-panel);
+      border-radius: 10px;
+      padding: 12px;
+      min-height: 76px;
+      position: relative;
+    }
+
+    .pet-speech-text {
+      font-size: 14px;
+      line-height: 20px;
+      color: var(--ink-primary);
+    }
+
+    .stream-cursor {
+      display: inline-block;
+      width: 7px;
+      height: 14px;
+      background-color: var(--geo-blue);
+      margin-left: 3px;
+      vertical-align: -2px;
+      opacity: 0;
+    }
+
+    .pet-interviewer.is-speaking .stream-cursor {
+      opacity: 1;
+      animation: cursorBlink 0.7s steps(2, start) infinite;
+    }
+
+    @keyframes cursorBlink {
+      0%, 100% { opacity: 1; }
+      50%      { opacity: 0; }
+    }
+
+    .pet-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .pet-wave-mini {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      height: 16px;
+    }
+
+    .pet-wave-bar {
+      width: 3px;
+      height: 4px;
+      border-radius: 2px;
+      background-color: var(--geo-purple);
+      transition: height 120ms ease;
+    }
+
+    .pet-interviewer.is-speaking .pet-wave-bar:nth-child(1) { animation: waveBar 0.5s ease-in-out infinite alternate; }
+    .pet-interviewer.is-speaking .pet-wave-bar:nth-child(2) { animation: waveBar 0.38s ease-in-out 0.1s infinite alternate; }
+    .pet-interviewer.is-speaking .pet-wave-bar:nth-child(3) { animation: waveBar 0.45s ease-in-out 0.2s infinite alternate; }
+    .pet-interviewer.is-speaking .pet-wave-bar:nth-child(4) { animation: waveBar 0.35s ease-in-out 0.05s infinite alternate; }
+    .pet-interviewer.is-speaking .pet-wave-bar:nth-child(5) { animation: waveBar 0.52s ease-in-out 0.15s infinite alternate; }
+
+    @keyframes waveBar {
+      0%   { height: 4px; background-color: var(--geo-purple); }
+      100% { height: 15px; background-color: var(--geo-blue); }
+    }
+
+    .pet-next-btn {
+      background: transparent;
+      border: 1px solid var(--btn-outline);
+      color: var(--ink-accent);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      cursor: pointer;
+      transition: border-color 150ms ease, color 150ms ease;
+    }
+
+    .pet-next-btn:hover {
+      border-color: var(--ink-accent);
+      color: var(--ink-white);
+    }
+
+    /* Bottom Voice Dock */
+    .voice-dock {
+      position: absolute;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      background-color: var(--bg-panel);
+      border: 1px solid var(--border-panel);
+      border-radius: var(--radius-pill);
+      padding: 8px 12px 8px 16px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      z-index: 20;
+    }
+
+    .voice-bars {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      height: 22px;
+      width: 54px;
+    }
+
+    .voice-bar {
+      width: 3px;
+      height: 4px;
+      border-radius: 2px;
+      background-color: var(--geo-green);
+      transition: height 100ms ease;
+    }
+
+    .voice-dock.mic-muted .voice-bar {
+      background-color: var(--border-input);
+      height: 3px !important;
+    }
+
+    .voice-status {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-primary);
+      min-width: 96px;
+    }
+
+    .mic-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: none;
+      background-color: var(--btn-primary);
+      color: var(--ink-white);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color 150ms ease, transform 120ms ease;
+    }
+
+    .mic-btn:hover {
+      background-color: var(--btn-primary-hover);
+    }
+
+    .mic-btn:active {
+      transform: scale(0.95);
+    }
+
+    .voice-dock.mic-muted .mic-btn {
+      background-color: var(--bg-surface);
+      color: var(--geo-red);
+      border: 1px solid var(--border-input);
+    }
+
+    /* Right Toggleable Chat Drawer */
+    .chat-drawer {
+      width: 340px;
+      flex-shrink: 0;
+      background-color: var(--bg-chat);
+      border-left: 1px solid var(--hairline);
+      display: flex;
+      flex-direction: column;
+      transition: width 220ms ease, opacity 180ms ease;
+      overflow: hidden;
+      z-index: 22;
+    }
+
+    .chat-drawer.is-closed {
+      width: 0;
+      border-left-color: transparent;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .chat-inner {
+      width: 340px;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .chat-header {
+      height: 52px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+
+    .chat-title {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      letter-spacing: 0.3px;
+      text-transform: uppercase;
+      color: var(--ink-eyebrow);
+    }
+
+    .icon-close-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: transparent;
+      border: none;
+      color: var(--ink-muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .icon-close-btn:hover {
+      background-color: var(--bg-surface);
+      color: var(--ink-white);
+    }
+
+    .chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .chat-msg {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-width: 90%;
+    }
+
+    .chat-msg.kai {
+      align-self: flex-start;
+    }
+
+    .chat-msg.user {
+      align-self: flex-end;
+      align-items: flex-end;
+    }
+
+    .chat-meta {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      line-height: 14px;
+      color: var(--ink-subtle);
+      display: flex;
+      gap: 6px;
+    }
+
+    .chat-bubble {
+      padding: 10px 12px;
+      border-radius: var(--radius-card);
+      font-size: 14px;
+      line-height: 20px;
+    }
+
+    .chat-msg.kai .chat-bubble {
+      background-color: var(--bg-surface);
+      color: var(--ink-primary);
+      border-top-left-radius: 4px;
+    }
+
+    .chat-msg.user .chat-bubble {
+      background-color: var(--btn-primary);
+      color: var(--ink-white);
+      border-top-right-radius: 4px;
+    }
+
+    .chat-form {
+      padding: 12px 14px;
+      border-top: 1px solid var(--hairline);
+      display: flex;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .chat-input {
+      flex: 1;
+      height: 38px;
+      background-color: var(--bg-input);
+      border: 1px solid var(--border-input);
+      border-radius: var(--radius-pill);
+      padding: 0 14px;
+      color: var(--ink-white);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      outline: none;
+    }
+
+    .chat-input::placeholder {
+      color: var(--ink-subtle);
+    }
+
+    .chat-input:focus {
+      border-color: var(--ink-accent);
+    }
+
+    .chat-send-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: none;
+      background-color: var(--btn-secondary);
+      color: var(--ink-white);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .chat-send-btn:hover {
+      background-color: var(--btn-primary-hover);
+    }
+
+    /* Requirements Overlay (when user switches top tab) */
+    .tab-panel {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      width: 340px;
+      background-color: var(--bg-panel);
+      border: 1px solid var(--border-panel);
+      border-radius: var(--radius-panel);
+      padding: 16px;
+      z-index: 16;
+      display: none;
+    }
+
+    .tab-panel.visible {
+      display: block;
+    }
+
+    .req-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .req-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      padding: 8px 10px;
+      background-color: var(--bg-card);
+      border: 1px solid var(--hairline);
+      border-radius: 8px;
+    }
+
+    .req-val {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--geo-green);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .pet-head, .pet-mouth-open, .pet-eyes, .stream-cursor, .pet-wave-bar {
+        animation: none !important;
+      }
+      .chat-drawer {
+        transition: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Application Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <a href="#" class="brand" aria-label="Interview Cake">
+          <!-- Brand Mark: white rounded speech loop with pointed tail and dark dot -->
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 3C7.03 3 3 6.58 3 11C3 13.02 3.84 14.87 5.23 16.28L4 20.5L8.65 18.42C9.7 18.79 10.82 19 12 19C16.97 19 21 15.42 21 11C21 6.58 16.97 3 12 3Z" fill="#f8f8f8"/>
+            <circle cx="12" cy="11" r="2.6" fill="#020002"/>
+          </svg>
+          <span class="brand-name">Interview Cake</span>
+        </a>
+        <div class="topbar-divider"></div>
+        <div class="session-meta">
+          <span class="problem-title">Check-Ins System</span>
+          <span class="timer-badge" id="sessionTimer">
+            <span class="live-dot"></span>
+            <span id="timerText">14:22</span>
+          </span>
+        </div>
+      </div>
+
+      <nav class="topbar-nav" aria-label="Workspace views">
+        <button class="nav-tab active" data-tab="whiteboard">Whiteboard</button>
+        <button class="nav-tab" data-tab="requirements">Requirements</button>
+      </nav>
+
+      <div class="topbar-right">
+        <button class="pill-btn pill-btn-outline active" id="chatToggleBtn" aria-expanded="true" aria-controls="chatDrawer">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+          </svg>
+          <span>Chat</span>
+        </button>
+        <button class="pill-btn pill-btn-danger" id="endBtn">End</button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <div class="workspace">
+      <!-- Left Geometric Tool Rail -->
+      <aside class="tool-rail" aria-label="Whiteboard tools">
+        <button class="tool-btn active" title="Select & Drag" aria-label="Select and drag nodes">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 4l7 16 2.5-6.5L20 11 4 4z"/>
+          </svg>
+        </button>
+        <div class="tool-sep"></div>
+        <button class="tool-btn" data-add-node="Service" data-theme="blue" title="Add Service Block" aria-label="Add Service block">
+          <span class="tool-swatch" style="background: var(--geo-blue);"></span>
+        </button>
+        <button class="tool-btn" data-add-node="Cache" data-theme="orange" title="Add Cache Block" aria-label="Add Cache block">
+          <span class="tool-swatch" style="background: var(--geo-orange);"></span>
+        </button>
+        <button class="tool-btn" data-add-node="Database" data-theme="green" title="Add Database Block" aria-label="Add Database block">
+          <span class="tool-swatch" style="background: var(--geo-green);"></span>
+        </button>
+        <button class="tool-btn" data-add-node="Queue" data-theme="pink" title="Add Queue Block" aria-label="Add Queue block">
+          <span class="tool-swatch" style="background: var(--geo-pink);"></span>
+        </button>
+      </aside>
+
+      <!-- Center Whiteboard Canvas -->
+      <main class="canvas-stage" id="canvasStage">
+        <!-- Active Prompt Chip -->
+        <div class="prompt-chip" id="promptChip">
+          <div class="prompt-eyebrow">Active Problem</div>
+          <div class="prompt-text">Design a Check-Ins system supporting location &amp; mood posts for 50M DAU.</div>
+        </div>
+
+        <!-- Requirements Panel (shown when Requirements tab is clicked) -->
+        <div class="tab-panel" id="requirementsPanel">
+          <div class="prompt-eyebrow">Scale &amp; Constraints</div>
+          <ul class="req-list">
+            <li class="req-item"><span>Daily Active Users</span><span class="req-val">50M DAU</span></li>
+            <li class="req-item"><span>Peak Check-Ins</span><span class="req-val">18K / sec</span></li>
+            <li class="req-item"><span>Nearby Read Latency</span><span class="req-val">&lt; 120 ms</span></li>
+            <li class="req-item"><span>Geo Radius Query</span><span class="req-val">5 km</span></li>
+          </ul>
+        </div>
+
+        <!-- Dynamic Geometric Connectors -->
+        <svg class="connectors-layer" id="connectorsLayer"></svg>
+
+        <!-- Draggable Geometric Architecture Nodes -->
+        <div class="nodes-layer" id="nodesLayer">
+          <div class="geo-node theme-yellow" data-id="client" style="left: 52px; top: 230px;">
+            <div class="geo-node-top">
+              <span class="geo-node-title">Mobile Client</span>
+              <span class="geo-node-glyph">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3" width="12" height="18" rx="2"/><line x1="12" y1="17" x2="12" y2="17"/></svg>
+              </span>
+            </div>
+            <div class="geo-node-bar"><span>HTTPS</span><span>50M DAU</span></div>
+          </div>
+
+          <div class="geo-node theme-blue" data-id="gateway" style="left: 265px; top: 230px;">
+            <div class="geo-node-top">
+              <span class="geo-node-title">API Gateway</span>
+              <span class="geo-node-glyph">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/></svg>
+              </span>
+            </div>
+            <div class="geo-node-bar"><span>Rate Limit</span><span>18K RPS</span></div>
+          </div>
+
+          <div class="geo-node theme-purple" data-id="service" style="left: 485px; top: 230px;">
+            <div class="geo-node-top">
+              <span class="geo-node-title">Check-In Svc</span>
+              <span class="geo-node-glyph">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 3 21 8 21 16 12 21 3 16 3 8 12 3"/></svg>
+              </span>
+            </div>
+            <div class="geo-node-bar"><span>Stateless</span><span>gRPC</span></div>
+          </div>
+
+          <div class="geo-node theme-orange" data-id="redis" style="left: 715px; top: 130px;">
+            <div class="geo-node-top">
+              <span class="geo-node-title">Geo Index</span>
+              <span class="geo-node-glyph">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="10" r="3"/><path d="M12 21s-6-5.3-6-11a6 6 0 1 1 12 0c0 5.7-6 11-6 11z"/></svg>
+              </span>
+            </div>
+            <div class="geo-node-bar"><span>Redis Geo</span><span>5km TTL</span></div>
+          </div>
+
+          <div class="geo-node theme-green" data-id="db" style="left: 715px; top: 270px;">
+            <div class="geo-node-top">
+              <span class="geo-node-title">Check-In DB</span>
+              <span class="geo-node-glyph">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/></svg>
+              </span>
+            </div>
+            <div class="geo-node-bar"><span>Sharded</span><span>GeoHash</span></div>
+          </div>
+
+          <div class="geo-node theme-pink" data-id="queue" style="left: 485px; top: 390px;">
+            <div class="geo-node-top">
+              <span class="geo-node-title">Event Queue</span>
+              <span class="geo-node-glyph">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/></svg>
+              </span>
+            </div>
+            <div class="geo-node-bar"><span>Kafka</span><span>Fanout</span></div>
+          </div>
+        </div>
+
+        <!-- TOP-RIGHT CORNER: GEOMETRIC PET INTERVIEWER WITH STREAMED TEXT -->
+        <section class="pet-interviewer is-speaking" id="petInterviewer" aria-label="Kai the Pet Interviewer">
+          <div class="pet-header">
+            <div class="pet-avatar-stage" role="img" aria-label="Geometric graphic fox pet interviewer named Kai">
+              <!-- Geometric Graphic Pet (Fox/Shiba Companion) -->
+              <svg class="pet-svg" viewBox="0 0 64 64" fill="none">
+                <!-- Geometric Collar / Shoulders -->
+                <polygon points="14,58 50,58 44,47 20,47" fill="#587feb" stroke="#111111" stroke-width="2" stroke-linejoin="round"/>
+                <rect x="27" y="48" width="10" height="5" rx="2" fill="#f3d96a" stroke="#111111" stroke-width="1.5"/>
+
+                <g class="pet-head">
+                  <!-- Left & Right Geometric Ears -->
+                  <polygon points="15,27 12,10 26,19" fill="#ed874f" stroke="#111111" stroke-width="2" stroke-linejoin="round"/>
+                  <polygon points="16,23 15,14 23,19" fill="#fff9e9"/>
+
+                  <polygon points="49,27 52,10 38,19" fill="#ed874f" stroke="#111111" stroke-width="2" stroke-linejoin="round"/>
+                  <polygon points="48,23 49,14 41,19" fill="#fff9e9"/>
+
+                  <!-- Main Geometric Head -->
+                  <polygon points="32,16 50,26 46,45 32,50 18,45 14,26" fill="#ed874f" stroke="#111111" stroke-width="2" stroke-linejoin="round"/>
+
+                  <!-- Cream Geometric Cheeks / Snout -->
+                  <polygon points="32,33 46,37 44,45 32,49 20,45 18,37" fill="#fff9e9" stroke="#111111" stroke-width="1.5" stroke-linejoin="round"/>
+
+                  <!-- Geometric Eyes -->
+                  <g class="pet-eyes">
+                    <rect x="21" y="28" width="5" height="5" rx="1.5" fill="#111111"/>
+                    <rect x="38" y="28" width="5" height="5" rx="1.5" fill="#111111"/>
+                    <rect x="22" y="29" width="2" height="2" fill="#fff9e9"/>
+                    <rect x="39" y="29" width="2" height="2" fill="#fff9e9"/>
+                  </g>
+
+                  <!-- Geometric Nose -->
+                  <polygon points="29,35 35,35 32,38.5" fill="#111111"/>
+
+                  <!-- Mouth Closed -->
+                  <line class="pet-mouth-closed" x1="29" y1="42" x2="35" y2="42" stroke="#111111" stroke-width="2" stroke-linecap="round"/>
+
+                  <!-- Mouth Open (animated when speaking) -->
+                  <rect class="pet-mouth-open" x="28.5" y="40" width="7" height="5" rx="2.5" fill="#df7365" stroke="#111111" stroke-width="1.5"/>
+
+                  <!-- Geometric Headset Mic -->
+                  <path d="M50,27 C54,27 54,39 43,41" stroke="#9965d9" stroke-width="2.5" stroke-linecap="round"/>
+                  <circle cx="42" cy="41" r="2.2" fill="#587feb" stroke="#111111" stroke-width="1.2"/>
+                </g>
+              </svg>
+            </div>
+
+            <div class="pet-meta">
+              <div class="pet-name-row">
+                <span class="pet-name">Kai</span>
+                <span class="pet-status-pill" id="petStatusPill">Speaking</span>
+              </div>
+              <div class="pet-role">Principal Interviewer</div>
+            </div>
+          </div>
+
+          <div class="pet-speech-box" aria-live="polite">
+            <span class="pet-speech-text" id="petSpeechText">How would you shard the Geo Index when a stadium event spikes check-ins?</span><span class="stream-cursor" aria-hidden="true"></span>
+          </div>
+
+          <div class="pet-actions">
+            <div class="pet-wave-mini" aria-hidden="true">
+              <span class="pet-wave-bar"></span>
+              <span class="pet-wave-bar"></span>
+              <span class="pet-wave-bar"></span>
+              <span class="pet-wave-bar"></span>
+              <span class="pet-wave-bar"></span>
+            </div>
+            <button class="pet-next-btn" id="nextPromptBtn">Next question</button>
+          </div>
+        </section>
+
+        <!-- Bottom-Center Voice Control Dock -->
+        <div class="voice-dock" id="voiceDock">
+          <div class="voice-bars" id="voiceBars" aria-hidden="true">
+            <span class="voice-bar"></span>
+            <span class="voice-bar"></span>
+            <span class="voice-bar"></span>
+            <span class="voice-bar"></span>
+            <span class="voice-bar"></span>
+            <span class="voice-bar"></span>
+            <span class="voice-bar"></span>
+            <span class="voice-bar"></span>
+          </div>
+          <span class="voice-status" id="voiceStatus">Mic live</span>
+          <button class="mic-btn" id="micToggleBtn" aria-label="Toggle microphone">
+            <svg id="micIconOn" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="9" y="2" width="6" height="12" rx="3"/>
+              <path d="M5 10a7 7 0 0 0 14 0"/>
+              <line x1="12" y1="17" x2="12" y2="21"/>
+            </svg>
+            <svg id="micIconOff" style="display:none;" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="2" y1="2" x2="22" y2="22"/>
+              <path d="M9 9v3a3 3 0 0 0 5.12 2.12"/>
+              <path d="M15 9.34V5a3 3 0 0 0-5.94-.6"/>
+              <path d="M17 16.95A7 7 0 0 1 5 12"/>
+              <line x1="12" y1="19" x2="12" y2="22"/>
+            </svg>
+          </button>
+        </div>
+      </main>
+
+      <!-- Right Toggleable Chat Drawer -->
+      <aside class="chat-drawer" id="chatDrawer" aria-label="Interview chat and transcript">
+        <div class="chat-inner">
+          <div class="chat-header">
+            <span class="chat-title">Transcript &amp; Chat</span>
+            <button class="icon-close-btn" id="chatCloseBtn" aria-label="Close chat">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18"/>
+                <line x1="6" y1="6" x2="18" y2="18"/>
+              </svg>
+            </button>
+          </div>
+
+          <div class="chat-messages" id="chatMessages">
+            <div class="chat-msg kai">
+              <div class="chat-meta"><span>Kai</span><span>00:01</span></div>
+              <div class="chat-bubble">You're the Principal Engineer responsible for Check-Ins. Design a system to support location and mood posts.</div>
+            </div>
+
+            <div class="chat-msg user">
+              <div class="chat-meta"><span>You</span><span>02:14</span></div>
+              <div class="chat-bubble">I'll place an API Gateway in front of a stateless Check-In Service, backed by Redis Geo for 5km queries and a sharded DB.</div>
+            </div>
+
+            <div class="chat-msg kai">
+              <div class="chat-meta"><span>Kai</span><span>04:30</span></div>
+              <div class="chat-bubble">Good start. How would you shard the Geo Index when a stadium event spikes check-ins?</div>
+            </div>
+          </div>
+
+          <form class="chat-form" id="chatForm">
+            <input type="text" class="chat-input" id="chatInput" placeholder="Reply to Kai..." autocomplete="off" />
+            <button type="submit" class="chat-send-btn" aria-label="Send message">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="22" y1="2" x2="11" y2="13"/>
+                <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+              </svg>
+            </button>
+          </form>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      // 1. Toggleable Chat Drawer
+      const chatDrawer = document.getElementById('chatDrawer');
+      const chatToggleBtn = document.getElementById('chatToggleBtn');
+      const chatCloseBtn = document.getElementById('chatCloseBtn');
+
+      function setChatOpen(isOpen) {
+        chatDrawer.classList.toggle('is-closed', !isOpen);
+        chatToggleBtn.classList.toggle('active', isOpen);
+        chatToggleBtn.setAttribute('aria-expanded', String(isOpen));
+        setTimeout(drawConnectors, 230);
+      }
+
+      chatToggleBtn.addEventListener('click', () => {
+        const isCurrentlyClosed = chatDrawer.classList.contains('is-closed');
+        setChatOpen(isCurrentlyClosed);
+      });
+
+      chatCloseBtn.addEventListener('click', () => setChatOpen(false));
+
+      // 2. Top Navigation Tabs (Whiteboard / Requirements)
+      const navTabs = document.querySelectorAll('.nav-tab');
+      const promptChip = document.getElementById('promptChip');
+      const reqPanel = document.getElementById('requirementsPanel');
+
+      navTabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          navTabs.forEach((t) => t.classList.remove('active'));
+          tab.classList.add('active');
+          const showReq = tab.dataset.tab === 'requirements';
+          reqPanel.classList.toggle('visible', showReq);
+          promptChip.style.display = showReq ? 'none' : 'block';
+        });
+      });
+
+      // 3. Pet Interviewer Streaming Speech
+      const petEl = document.getElementById('petInterviewer');
+      const petSpeechText = document.getElementById('petSpeechText');
+      const petStatusPill = document.getElementById('petStatusPill');
+      const nextPromptBtn = document.getElementById('nextPromptBtn');
+      const chatMessages = document.getElementById('chatMessages');
+
+      const kaiPrompts = [
+        "How would you shard the Geo Index when a stadium event spikes check-ins?",
+        "What happens if Redis fails over mid-write? Walk me through your durability path.",
+        "How does the Event Queue fan out check-ins to followers without lagging the write path?",
+        "If a user queries nearby check-ins on a shard boundary, how do you merge results?"
+      ];
+      let promptIndex = 0;
+      let streamTimer = null;
+
+      function streamKaiSpeech(text, addToChat) {
+        if (streamTimer) clearInterval(streamTimer);
+        petEl.classList.add('is-speaking');
+        petStatusPill.textContent = 'Speaking';
+        petSpeechText.textContent = '';
+
+        const words = text.split(' ');
+        let i = 0;
+
+        streamTimer = setInterval(() => {
+          if (i < words.length) {
+            petSpeechText.textContent += (i === 0 ? '' : ' ') + words[i];
+            i++;
+          } else {
+            clearInterval(streamTimer);
+            streamTimer = null;
+            setTimeout(() => {
+              petEl.classList.remove('is-speaking');
+              petStatusPill.textContent = 'Listening';
+            }, 600);
+          }
+        }, 95);
+
+        if (addToChat) {
+          appendChatMessage('kai', 'Kai', text);
+        }
+      }
+
+      // Stream initial prompt on load
+      streamKaiSpeech(kaiPrompts[0], false);
+
+      nextPromptBtn.addEventListener('click', () => {
+        promptIndex = (promptIndex + 1) % kaiPrompts.length;
+        streamKaiSpeech(kaiPrompts[promptIndex], true);
+      });
+
+      // 4. Chat Submission -> Triggers Kai Pet to Speak & Stream
+      const chatForm = document.getElementById('chatForm');
+      const chatInput = document.getElementById('chatInput');
+
+      function appendChatMessage(role, author, text) {
+        const now = document.getElementById('timerText').textContent;
+        const msg = document.createElement('div');
+        msg.className = 'chat-msg ' + role;
+        msg.innerHTML =
+          '<div class="chat-meta"><span>' + author + '</span><span>' + now + '</span></div>' +
+          '<div class="chat-bubble"></div>';
+        msg.querySelector('.chat-bubble').textContent = text;
+        chatMessages.appendChild(msg);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+      }
+
+      chatForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const val = chatInput.value.trim();
+        if (!val) return;
+        appendChatMessage('user', 'You', val);
+        chatInput.value = '';
+
+        promptIndex = (promptIndex + 1) % kaiPrompts.length;
+        setTimeout(() => {
+          streamKaiSpeech(kaiPrompts[promptIndex], true);
+        }, 450);
+      });
+
+      // 5. Voice Mic Toggle & Live Voice Visualizer
+      const voiceDock = document.getElementById('voiceDock');
+      const micToggleBtn = document.getElementById('micToggleBtn');
+      const voiceStatus = document.getElementById('voiceStatus');
+      const micIconOn = document.getElementById('micIconOn');
+      const micIconOff = document.getElementById('micIconOff');
+      const voiceBars = document.querySelectorAll('#voiceBars .voice-bar');
+      let micActive = true;
+
+      micToggleBtn.addEventListener('click', () => {
+        micActive = !micActive;
+        voiceDock.classList.toggle('mic-muted', !micActive);
+        voiceStatus.textContent = micActive ? 'Mic live' : 'Muted';
+        micIconOn.style.display = micActive ? 'block' : 'none';
+        micIconOff.style.display = micActive ? 'none' : 'block';
+      });
+
+      const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!prefersReduced) {
+        setInterval(() => {
+          if (!micActive) return;
+          voiceBars.forEach((bar) => {
+            const h = 4 + Math.floor(Math.random() * 15);
+            bar.style.height = h + 'px';
+          });
+        }, 140);
+      }
+
+      // 6. Session Timer
+      let seconds = 14 * 60 + 22;
+      const timerText = document.getElementById('timerText');
+      setInterval(() => {
+        seconds++;
+        const m = String(Math.floor(seconds / 60)).padStart(2, '0');
+        const s = String(seconds % 60).padStart(2, '0');
+        timerText.textContent = m + ':' + s;
+      }, 1000);
+
+      // 7. Draggable Geometric Nodes & Dynamic Orthogonal Connectors
+      const nodesLayer = document.getElementById('nodesLayer');
+      const connectorsLayer = document.getElementById('connectorsLayer');
+      const edges = [
+        ['client', 'gateway'],
+        ['gateway', 'service'],
+        ['service', 'redis'],
+        ['service', 'db'],
+        ['service', 'queue']
+      ];
+
+      function getNodeCenter(id) {
+        const el = nodesLayer.querySelector('[data-id="' + id + '"]');
+        if (!el) return null;
+        return {
+          x: el.offsetLeft + el.offsetWidth / 2,
+          y: el.offsetTop + el.offsetHeight / 2,
+          right: el.offsetLeft + el.offsetWidth,
+          left: el.offsetLeft
+        };
+      }
+
+      function drawConnectors() {
+        connectorsLayer.innerHTML = '';
+        edges.forEach(([fromId, toId]) => {
+          const a = getNodeCenter(fromId);
+          const b = getNodeCenter(toId);
+          if (!a || !b) return;
+
+          const startX = a.right;
+          const startY = a.y;
+          const endX = b.left;
+          const endY = b.y;
+          const midX = (startX + endX) / 2;
+
+          const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          const d = `M ${startX} ${startY} L ${midX} ${startY} L ${midX} ${endY} L ${endX} ${endY}`;
+          path.setAttribute('d', d);
+          path.setAttribute('fill', 'none');
+          path.setAttribute('stroke', '#555555');
+          path.setAttribute('stroke-width', '2');
+          connectorsLayer.appendChild(path);
+
+          const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          dot.setAttribute('cx', endX);
+          dot.setAttribute('cy', endY);
+          dot.setAttribute('r', '3.5');
+          dot.setAttribute('fill', '#6394d7');
+          connectorsLayer.appendChild(dot);
+        });
+      }
+
+      let dragNode = null;
+      let offsetX = 0;
+      let offsetY = 0;
+
+      function attachDrag(node) {
+        node.addEventListener('pointerdown', (e) => {
+          dragNode = node;
+          nodesLayer.querySelectorAll('.geo-node').forEach((n) => n.classList.remove('selected'));
+          node.classList.add('selected');
+          offsetX = e.clientX - node.offsetLeft;
+          offsetY = e.clientY - node.offsetTop;
+          node.setPointerCapture(e.pointerId);
+        });
+
+        node.addEventListener('pointermove', (e) => {
+          if (!dragNode) return;
+          dragNode.style.left = Math.max(12, e.clientX - offsetX) + 'px';
+          dragNode.style.top = Math.max(12, e.clientY - offsetY) + 'px';
+          drawConnectors();
+        });
+
+        node.addEventListener('pointerup', () => {
+          dragNode = null;
+        });
+      }
+
+      nodesLayer.querySelectorAll('.geo-node').forEach(attachDrag);
+      drawConnectors();
+      window.addEventListener('resize', drawConnectors);
+
+      // 8. Add New Geometric Node from Left Tool Rail
+      let addedCount = 0;
+      document.querySelectorAll('[data-add-node]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          addedCount++;
+          const label = btn.dataset.addNode;
+          const theme = btn.dataset.theme;
+          const el = document.createElement('div');
+          el.className = 'geo-node theme-' + theme;
+          el.dataset.id = 'custom-' + addedCount;
+          el.style.left = (220 + (addedCount % 4) * 32) + 'px';
+          el.style.top = (390 + (addedCount % 3) * 28) + 'px';
+          el.innerHTML =
+            '<div class="geo-node-top">' +
+              '<span class="geo-node-title">' + label + ' ' + addedCount + '</span>' +
+              '<span class="geo-node-glyph">+</span>' +
+            '</div>' +
+            '<div class="geo-node-bar"><span>Custom</span><span>Active</span></div>';
+          nodesLayer.appendChild(el);
+          attachDrag(el);
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

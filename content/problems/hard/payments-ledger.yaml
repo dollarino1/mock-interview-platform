@@ -1,0 +1,21 @@
+id: payments-ledger
+level: hard
+title: Global Payments Ledger
+duration_min: 60
+prompt: >
+  Design the ledger behind a payments platform that moves money between accounts across regions.
+scale: {}         # hard: vague; candidate drives estimation
+requirements_hidden:
+  - Never lose or double-apply a transaction
+  - 50K TPS peak, multi-region, regulatory audit trail for 7 years
+  - Balance reads must reflect the user's own last write
+expected_components: [api_gateway, idempotency_store, ledger_service, append_only_store, outbox, queue, reconciliation_job]
+deep_dive_topics:
+  - Double-entry model and idempotency keys
+  - Cross-region consistency and what happens on region failover mid-transfer
+  - Reconciliation and correcting errors without mutating history
+strong_answer_includes:
+  - Append-only double-entry journal; balances as derived state
+  - Idempotency keys + transactional outbox
+  - Explicit consistency model per operation
+rubric: system-design

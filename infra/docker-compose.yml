@@ -1,0 +1,31 @@
+name: mock-interview
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: interview
+      POSTGRES_PASSWORD: interview
+      POSTGRES_DB: interview
+    ports:
+      # 5433 on the host: avoids clashing with a locally installed Postgres on 5432
+      - "${POSTGRES_HOST_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U interview -d interview"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    # --dev: fixed devkey/secret credentials. node-ip lets the browser on the host reach media.
+    command: ["--dev", "--bind", "0.0.0.0", "--node-ip", "127.0.0.1"]
+    ports:
+      - "7880:7880"       # signalling / API
+      - "7881:7881"       # RTC over TCP
+      - "7882:7882/udp"   # RTC over UDP (single muxed port in dev mode)
+
+volumes:
+  pgdata:

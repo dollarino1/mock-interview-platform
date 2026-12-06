@@ -1,0 +1,23 @@
+id: url-shortener
+level: easy
+title: URL Shortener
+duration_min: 35
+prompt: >
+  Design a URL shortening service like the ones used to share long links.
+  Users submit a long URL and get a short one; visiting the short URL redirects.
+scale:            # easy: given up front
+  new_urls_per_day: 100M
+  read_write_ratio: "100:1"
+  retention_years: 5
+requirements_hidden:
+  - Custom aliases are optional
+  - Links can expire
+  - Redirect latency p99 < 50 ms
+expected_components: [load_balancer, service, kv_store_or_db, cache, id_generator]
+deep_dive_topics:
+  - Short code generation (hash vs counter vs pre-generated keys) and collisions
+  - Caching hot links
+strong_answer_includes:
+  - Base62 encoding with a justified code length from the estimate
+  - Read-heavy path served from cache; 301 vs 302 trade-off
+rubric: system-design

@@ -1,0 +1,107 @@
+# AI interviewer design
+
+## Persona: Kai
+
+Principal engineer running a system design round. Speaks briefly (1–3 sentences per turn: it's
+voice, and monologues kill the conversation). Asks one question at a time. Never lectures during the
+interview. Teaching happens in the debrief.
+
+## Phases
+
+Deterministic state machine in the agent. The LLM can *signal* that a phase is complete. The
+controller decides transitions, also using time.
+
+| Phase | Goal | Easy | Medium | Hard | Kai's moves |
+|---|---|---|---|---|---|
+| intro | Present the problem | 1 min | 1 min | 1 min | Read the prompt, invite clarifying questions |
+| requirements | Functional + non-functional reqs | 5 | 7 | 8 | Reveal hidden constraints only when asked |
+| estimation | QPS, storage, bandwidth | 3 (optional) | 5 | 7 | Check the arithmetic, challenge assumptions |
+| high_level | Core components + data flow on board | 12 | 14 | 16 | React to board changes, probe each new component |
+| deep_dive | 1–3 components in depth | 10 | 14 | 22 | Failure modes, consistency, hot keys, scaling |
+| wrap_up | Bottlenecks, what you'd do next | 4 | 4 | 6 | "What breaks first at 10×?" |
+
+Time is a soft budget. At 80% of a phase's time Kai nudges. At 120% Kai moves on explicitly
+("Let's park that and look at…").
+
+## Level policy (injected into the system prompt)
+
+```yaml
+easy:
+  hints: proactive          # offer a hint after ~60s of silence/stuck
+  reveal_constraints: upfront
+  follow_up_depth: 1        # one follow-up per topic
+  pushback: gentle
+  proactive_comment_silence_s: 8
+medium:
+  hints: on_stuck           # only after ~2 min stuck, phrased as a question
+  reveal_constraints: on_ask
+  follow_up_depth: 2
+  pushback: neutral
+  proactive_comment_silence_s: 6
+hard:
+  hints: none               # redirects, never solutions
+  reveal_constraints: on_ask
+  follow_up_depth: 3
+  pushback: skeptical       # "What happens when that node dies mid-write?"
+  proactive_comment_silence_s: 5
+```
+
+## Observing the board
+
+1. The web app publishes `board.updated {rev, graph}` after a 1.5 s debounce.
+2. The agent computes a **semantic diff** (added/removed/renamed components and edges, new notes) and ignores pure moves.
+3. **Observer call** (async, structured output):
+   ```json
+   { "notable": true,
+     "observation": "Cache added between Check-In Svc and DB; no invalidation noted",
+     "suggested_question": "How do you keep the Geo Index consistent with the DB on writes?",
+     "priority": "high",
+     "rubric_dimension": "data_modeling" }
+   ```
+   The observer gets the problem, the hidden rubric, the full graph, and the diff. It is told to flag
+   **design-relevant** issues (single points of failure, missing components the requirements imply,
+   contradictions with what the candidate *said*) and not cosmetic ones.
+4. The interviewer turn sees queued observations as context. Spoken only when appropriate:
+   - folded into the next reply if relevant to what the user just said, or
+   - proactively after `proactive_comment_silence_s` of user silence, if priority is high,
+   - never while the user is speaking, and max one proactive comment per ~60 s.
+5. Every board delta also goes into the interviewer's context, so Kai can refer to it naturally
+   ("I see you've split the write path…").
+
+**Said vs drawn** is the most valuable signal: the observer gets the last ~2 min of transcript so it
+can catch "you said the service is stateless, but the board shows sessions in local memory".
+
+## Problem bank format
+
+`content/problems/<level>/<slug>.yaml` — see the example files. Each problem has:
+- `prompt` (read aloud), `requirements_hidden` (revealed on ask), `scale` numbers,
+- `expected_components` and `deep_dive_topics` (interviewer guidance, hidden),
+- `rubric` (reference to `content/rubrics/*.yaml`) plus problem-specific "strong answer includes" bullets.
+
+## Debrief rubric (5-point scale per dimension)
+
+| Dimension | What's assessed |
+|---|---|
+| requirements | Asked clarifying questions; separated functional vs non-functional |
+| estimation | Reasonable numbers; used them to drive design choices |
+| high_level_design | Complete, coherent components and data flow |
+| data_modeling | Schema, storage choice, partitioning/sharding key |
+| scalability_reliability | Bottlenecks, replication, failure handling, consistency |
+| tradeoffs | Named alternatives and justified choices |
+| communication | Structured, drove the conversation, used the board well |
+
+Level changes the **bar**, not the dimensions: a 3 on Hard means more than a 3 on Easy. The scoring
+prompt receives level-specific anchors per dimension.
+
+## Prompt files (packages/core/prompts/)
+
+- `interviewer.system.md`: persona, voice style rules, phase/level policy slots, problem, hidden rubric.
+- `observer.system.md`: what counts as notable, output schema.
+- `scoring.system.md`: rubric anchors per level, evidence requirement (every score cites transcript/board evidence).
+
+## Guardrails
+
+- Kai doesn't design the system for the candidate. If asked "what should I use?", it reflects the question back,
+  or on Easy offers two options to choose between.
+- Off-topic requests get one polite redirect to the interview.
+- Kai never reveals the hidden rubric or the expected components.

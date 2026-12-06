@@ -1,0 +1,46 @@
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+from interview_core.content import load_content
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from interview_api.routes import problems, sessions
+from interview_api.settings import Settings
+
+log = logging.getLogger(__name__)
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or Settings()  # values come from env/.env
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # Fail fast on bad content: a broken problem file should stop the deploy, not a session.
+        app.state.content = load_content(settings.content_dir)
+        engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+        app.state.sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
+        try:
+            yield
+        finally:
+            await engine.dispose()
+
+    app = FastAPI(title="Mock Interview API", lifespan=lifespan)
+    app.state.settings = settings
+
+    @app.get("/api/health", tags=["health"])
+    async def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    app.include_router(problems.router)
+    app.include_router(sessions.router)
+
+    # Built frontend. Mounted last so /api/* routes win.
+    if settings.web_dist_dir.is_dir():
+        app.mount("/", StaticFiles(directory=settings.web_dist_dir, html=True), name="web")
+    else:
+        log.info("web build not found at %s; serving API only", settings.web_dist_dir)
+
+    return app

@@ -1,0 +1,67 @@
+# Roadmap
+
+Each phase ends with something usable end-to-end. Risky parts (voice latency, cheap-model quality,
+board understanding) are proven first. Auth, history and polish come last.
+
+## Phase 0 — Foundations ✅ (2026-12-07)
+- [x] `git init`, uv workspace (`apps/api`, `apps/agent`, `packages/core`), Vite app in `apps/web`
+- [x] `infra/docker-compose.yml`: Postgres + `livekit-server --dev`
+- [x] `packages/core`: Pydantic models (design graph, messages, problem, rubric), `llm_config.yaml`, TS type generation
+- [x] `apps/api`: health, `POST /api/sessions` (LiveKit token + agent dispatch), problem loader + validation, Alembic baseline
+- [x] CI: ruff + mypy + pytest (real Postgres); generated-types drift check; eslint + tsc + vite build
+
+**Exit:** `docker compose up` + api + agent + web dev server; creating a session returns a joinable room.
+Verified: session → candidate joins → Kai dispatched → `board.updated` received, invalid message dropped.
+
+Carried into Phase 1:
+- Agent dispatch took ~9 s in dev (cold job-process spawn; dev keeps 0 idle processes). Measure with
+  prewarmed processes and add a `setup_fnc` that preloads VAD/turn-detector models.
+- Agent persistence to the API (transcript/board ingest endpoints) is not built yet.
+
+## Phase 1 — Voice spike + model/provider bake-off (≈ 1–1.5 weeks)
+- [ ] Agent pipeline with barge-in; web call UI (mic, captions, Listening/Thinking/Speaking)
+- [ ] Hard-coded single problem, no board yet
+- [ ] Per-turn latency tracing (end-of-speech → first audio byte) + `llm_calls` cost logging
+- [ ] Bake-off on the same scripted conversations:
+  - LLM: 2–3 open models on Groq (+ one on Cerebras/Together)
+  - STT: Whisper on Groq vs Deepgram streaming
+  - TTS: Kokoro (self-hosted) vs Cartesia
+
+**Exit:** p50 voice-to-voice ≤ 1.5 s over 50 turns with the chosen stack; a table of latency / cost per
+session / subjective quality that settles D8 and the interviewer model.
+
+## Phase 2 — Whiteboard + observation (≈ 1.5 weeks)
+- [ ] React Flow board matching `docs/DESIGN.md`: typed nodes, tag chips, step edges, tool rail
+- [ ] Graph export + semantic diff (in `packages/core`, unit-tested on fixture boards)
+- [ ] `board.updated` over the data channel; Board Observer + observation queue + turn policy
+- [ ] Persist transcript + board revisions via the API
+
+**Exit:** on 5 scripted scenarios (e.g. "add a cache with no invalidation"), Kai raises the issue within one
+turn or one silence window in ≥ 4/5 runs, and ignores pure layout moves. If the cheap observer model
+fails, try a bigger open model for the observer only.
+
+## Phase 3 — Interview structure + levels (≈ 1 week)
+- [ ] Phase controller + timer UI + Requirements tab
+- [ ] Level policies; problem bank: 3 problems per level; hidden constraints revealed on ask
+
+**Exit:** full 35/45/60-minute sessions run start to wrap-up without manual intervention.
+
+## Phase 4 — Debrief + eval (≈ 1 week)
+- [ ] Scoring job (Procrastinate → DeepSeek reasoning model), Pydantic-validated, evidence-cited scores
+- [ ] Debrief page: scores, strengths/gaps, transcript, board replay
+- [ ] **Eval set**: 15–20 scripted sessions with human-assigned scores, plus checks for answer leaking,
+      reply length, and observer relevance. Run on every prompt/model change.
+
+**Exit:** scoring within ±1 of the human reviewer on ≥ 80% of dimensions.
+
+## Phase 5 — Product hardening
+- [ ] Auth, session history, per-user usage caps (cost per session tracked in `llm_calls`)
+- [ ] Provider failover per call site; agent crash recovery; text-only fallback mode
+- [ ] Deploy: api + static web (Fly/Render/Cloud Run), agent (LiveKit Cloud agents or container host),
+      Kokoro TTS host if chosen, managed Postgres
+
+## Open decisions
+1. LiveKit Cloud (faster start, paid per minute) vs self-hosted LiveKit.
+2. STT/TTS: open vs commercial (settled by the Phase 1 bake-off).
+3. DeepSeek first-party API vs the same weights on a US/EU host (data residency for transcripts).
+4. Whether sessions are recorded (audio retention needs explicit consent UI).

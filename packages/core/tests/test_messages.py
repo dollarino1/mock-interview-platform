@@ -1,0 +1,42 @@
+import json
+
+import pytest
+from interview_core.messages import BoardUpdated, ChatMessage, parse_data_message
+from pydantic import ValidationError
+
+
+def test_board_updated_round_trip() -> None:
+    payload = {
+        "v": 1,
+        "type": "board.updated",
+        "rev": 3,
+        "graph": {
+            "components": [{"id": "c1", "kind": "cache", "label": "Geo Index", "tags": ["TTL"]}],
+            "connections": [{"source": "c1", "target": "c2"}],
+        },
+    }
+    msg = parse_data_message(json.dumps(payload).encode())
+    assert isinstance(msg, BoardUpdated)
+    assert msg.graph.components[0].kind == "cache"
+    assert msg.graph.connections[0].label == ""
+
+
+def test_chat_message() -> None:
+    msg = parse_data_message(b'{"v": 1, "type": "chat.message", "text": "hi"}')
+    assert isinstance(msg, ChatMessage)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b'{"v": 1, "type": "nope"}',  # unknown type
+        b'{"v": 2, "type": "chat.message", "text": "hi"}',  # future version
+        b'{"v": 1, "type": "chat.message", "text": ""}',  # empty text
+        b'{"v": 1, "type": "board.updated", "rev": 1, "graph": {"components": '
+        b'[{"id": "a", "kind": "spaceship", "label": "x"}]}}',  # unknown component kind
+        b"not json",
+    ],
+)
+def test_rejects_invalid(payload: bytes) -> None:
+    with pytest.raises(ValidationError):
+        parse_data_message(payload)
