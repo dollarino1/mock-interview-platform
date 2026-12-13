@@ -1,14 +1,36 @@
-# Interviewer behaviour per level, injected into interviewer.system.md as $level_policy.
-# Source of truth for the intent: docs/INTERVIEWER.md ("Level policy").
-easy: >
-  Be warm and encouraging. Give the scale numbers when you read the prompt.
-  If the candidate is stuck or silent for a while, offer a small hint, or offer two options to choose between.
-  Ask one follow-up per topic, then move on.
-medium: >
-  Be neutral. Give scale numbers only when asked.
-  Hint only after the candidate is clearly stuck, and phrase hints as questions.
-  Ask up to two follow-ups per topic.
-hard: >
-  Be skeptical and precise, like a demanding senior interviewer. Give scale numbers only when asked.
-  Never give hints or solutions; redirect with questions instead.
-  Push on failure modes ("what happens when that node dies mid-write?"). Ask up to three follow-ups per topic.
+# Interviewer behaviour per level. Source of truth for the intent: docs/INTERVIEWER.md ("Level policy").
+# Validated by interview_core.levels.LevelPolicy. `prompt` is injected into interviewer.system.md as
+# $level_policy; the other fields drive the agent (timing) and how hidden requirements are revealed.
+
+# How the hidden requirements are introduced, injected as $requirements_rule.
+requirements_rules:
+  upfront: >-
+    Share these with the candidate during the requirements discussion, without waiting to be asked.
+  on_ask: >-
+    Reveal one only when the candidate asks about that area. Never volunteer them.
+
+levels:
+  easy:
+    reveal_requirements: upfront
+    hint_after_s: 60        # silent and not drawing this long = stuck: Kai offers a small hint
+    proactive_silence_s: 8  # quiet this long before Kai may speak up unprompted
+    prompt: >
+      Be warm and encouraging. Give the scale numbers when you read the prompt.
+      If the candidate is stuck, offer a small hint, or offer two options to choose between.
+      Ask one follow-up per topic, then move on.
+  medium:
+    reveal_requirements: on_ask
+    hint_after_s: 120
+    proactive_silence_s: 6
+    prompt: >
+      Be neutral. Give scale numbers only when asked.
+      Hint only after the candidate is clearly stuck, and phrase hints as questions.
+      Ask up to two follow-ups per topic.
+  hard:
+    reveal_requirements: on_ask
+    hint_after_s: null      # never: redirect with questions instead
+    proactive_silence_s: 5
+    prompt: >
+      Be skeptical and precise, like a demanding senior interviewer. Give scale numbers only when asked.
+      Never give hints or solutions; redirect with questions instead.
+      Push on failure modes ("what happens when that node dies mid-write?"). Ask up to three follow-ups per topic.

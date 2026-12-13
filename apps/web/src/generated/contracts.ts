@@ -7,7 +7,7 @@ export type Level = "easy" | "medium" | "hard";
  * Wrapper so json-schema-to-typescript emits one file with every contract type.
  */
 export interface Contracts {
-  agent_message: PhaseUpdated;
+  agent_message: PhaseUpdated | RequirementsUpdated;
   agent_topic: "kai.events";
   create_session_request: CreateSessionRequest;
   create_session_response: CreateSessionResponse;
@@ -31,6 +31,18 @@ export interface PhaseUpdated {
   step: number;
   steps: number;
   type: "phase.updated";
+  v: 1;
+}
+/**
+ * Agent -> browser: the hidden requirements the candidate has learned so far, in reveal order.
+ * The full list every time (idempotent, safe to resend when the browser rejoins).
+ */
+export interface RequirementsUpdated {
+  /**
+   * @maxItems 50
+   */
+  revealed: string[];
+  type: "requirements.updated";
   v: 1;
 }
 export interface CreateSessionRequest {

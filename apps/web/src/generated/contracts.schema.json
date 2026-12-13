@@ -383,12 +383,56 @@
       ],
       "title": "ProblemPublic",
       "type": "object"
+    },
+    "RequirementsUpdated": {
+      "additionalProperties": false,
+      "description": "Agent -> browser: the hidden requirements the candidate has learned so far, in reveal order.\nThe full list every time (idempotent, safe to resend when the browser rejoins).",
+      "properties": {
+        "revealed": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 50,
+          "type": "array"
+        },
+        "type": {
+          "const": "requirements.updated",
+          "default": "requirements.updated",
+          "type": "string"
+        },
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "v",
+        "type",
+        "revealed"
+      ],
+      "title": "RequirementsUpdated",
+      "type": "object"
     }
   },
   "description": "Wrapper so json-schema-to-typescript emits one file with every contract type.",
   "properties": {
     "agent_message": {
-      "$ref": "#/$defs/PhaseUpdated"
+      "discriminator": {
+        "mapping": {
+          "phase.updated": "#/$defs/PhaseUpdated",
+          "requirements.updated": "#/$defs/RequirementsUpdated"
+        },
+        "propertyName": "type"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/PhaseUpdated"
+        },
+        {
+          "$ref": "#/$defs/RequirementsUpdated"
+        }
+      ]
     },
     "agent_topic": {
       "const": "kai.events",

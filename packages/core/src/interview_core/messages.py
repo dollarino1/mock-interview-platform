@@ -74,6 +74,13 @@ class PhaseUpdated(_Message):
     """The interview is over: Kai says goodbye and leaves."""
 
 
-AgentMessage = PhaseUpdated
-"""Everything the agent sends on `AGENT_TOPIC`; becomes a discriminated union on `type` once there
-is a second message."""
+class RequirementsUpdated(_Message):
+    """Agent -> browser: the hidden requirements the candidate has learned so far, in reveal order.
+    The full list every time (idempotent, safe to resend when the browser rejoins)."""
+
+    type: Literal["requirements.updated"] = "requirements.updated"
+    revealed: list[str] = Field(default_factory=list, max_length=50)
+
+
+AgentMessage = Annotated[PhaseUpdated | RequirementsUpdated, Field(discriminator="type")]
+"""Everything the agent sends on `AGENT_TOPIC`."""

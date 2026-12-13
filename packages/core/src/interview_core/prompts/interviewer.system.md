@@ -42,7 +42,10 @@ Title: $title
 Prompt you read to the candidate: $prompt
 Scale numbers: $scale
 
-# Hidden requirements (reveal one only when the candidate asks about that area)
+# Hidden requirements
+$requirements_rule
+When you tell the candidate one of these, call the requirement_revealed tool with its number in that
+same turn, before you speak, so it appears in their Requirements tab. Say it in your own words.
 $requirements_hidden
 
 # Topics to dig into once a high-level design exists

@@ -8,6 +8,7 @@ from interview_core.messages import (
     BoardUpdated,
     ChatMessage,
     PhaseUpdated,
+    RequirementsUpdated,
     parse_data_message,
 )
 from interview_core.phases import Phase
@@ -89,3 +90,12 @@ def test_phase_updated_round_trip() -> None:
         "finished": False,
     }
     assert PhaseUpdated.model_validate(data) == msg
+
+
+def test_requirements_updated_round_trip() -> None:
+    msg = RequirementsUpdated(revealed=["Links can expire"])
+    assert json.loads(msg.model_dump_json()) == {
+        "v": 1,
+        "type": "requirements.updated",
+        "revealed": ["Links can expire"],
+    }
