@@ -60,3 +60,26 @@ class DebriefView(BaseModel):
     transcript: list[TranscriptSegment]
     boards: list[BoardRevision]
     phases: list[PhaseRecord]
+
+
+AuthProvider = Literal["github", "google"]
+
+
+class UserPublic(BaseModel):
+    """GET /api/me: the signed-in user."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    id: uuid.UUID
+    email: str
+    name: str
+    avatar_url: str | None
+
+
+class AuthConfig(BaseModel):
+    """GET /api/auth/config: which sign-in options this deployment offers."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    providers: list[AuthProvider]
+    dev_login: bool

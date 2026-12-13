@@ -9,6 +9,7 @@ export type Level = "easy" | "medium" | "hard";
 export interface Contracts {
   agent_message: PhaseUpdated | RequirementsUpdated;
   agent_topic: "kai.events";
+  auth_config: AuthConfig;
   create_session_request: CreateSessionRequest;
   create_session_response: CreateSessionResponse;
   data_message: BoardUpdated | ChatMessage;
@@ -16,6 +17,7 @@ export interface Contracts {
   debrief_view: DebriefView;
   level: Level;
   problem: ProblemPublic;
+  user: UserPublic;
 }
 /**
  * Agent -> browser: the interview phase and the clock. Sent on every phase change, at the end,
@@ -45,6 +47,13 @@ export interface RequirementsUpdated {
   revealed: string[];
   type: "requirements.updated";
   v: 1;
+}
+/**
+ * GET /api/auth/config: which sign-in options this deployment offers.
+ */
+export interface AuthConfig {
+  dev_login: boolean;
+  providers: ("github" | "google")[];
 }
 export interface CreateSessionRequest {
   level: Level;
@@ -217,4 +226,13 @@ export interface TranscriptSegment {
   seq: number;
   speaker: "candidate" | "kai";
   text: string;
+}
+/**
+ * GET /api/me: the signed-in user.
+ */
+export interface UserPublic {
+  avatar_url: string | null;
+  email: string;
+  id: string;
+  name: string;
 }

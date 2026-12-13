@@ -1,5 +1,29 @@
 {
   "$defs": {
+    "AuthConfig": {
+      "description": "GET /api/auth/config: which sign-in options this deployment offers.",
+      "properties": {
+        "dev_login": {
+          "type": "boolean"
+        },
+        "providers": {
+          "items": {
+            "enum": [
+              "github",
+              "google"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "providers",
+        "dev_login"
+      ],
+      "title": "AuthConfig",
+      "type": "object"
+    },
     "BoardRevision": {
       "additionalProperties": false,
       "properties": {
@@ -766,6 +790,39 @@
       ],
       "title": "TranscriptSegment",
       "type": "object"
+    },
+    "UserPublic": {
+      "description": "GET /api/me: the signed-in user.",
+      "properties": {
+        "avatar_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "email": {
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "email",
+        "name",
+        "avatar_url"
+      ],
+      "title": "UserPublic",
+      "type": "object"
     }
   },
   "description": "Wrapper so json-schema-to-typescript emits one file with every contract type.",
@@ -790,6 +847,9 @@
     "agent_topic": {
       "const": "kai.events",
       "type": "string"
+    },
+    "auth_config": {
+      "$ref": "#/$defs/AuthConfig"
     },
     "create_session_request": {
       "$ref": "#/$defs/CreateSessionRequest"
@@ -826,6 +886,9 @@
     },
     "problem": {
       "$ref": "#/$defs/ProblemPublic"
+    },
+    "user": {
+      "$ref": "#/$defs/UserPublic"
     }
   },
   "required": [
@@ -837,7 +900,9 @@
     "level",
     "create_session_request",
     "create_session_response",
-    "debrief_view"
+    "debrief_view",
+    "user",
+    "auth_config"
   ],
   "title": "Contracts",
   "type": "object"

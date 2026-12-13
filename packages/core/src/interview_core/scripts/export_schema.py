@@ -10,7 +10,13 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, TypeAdapter
 
-from interview_core.api_schema import CreateSessionRequest, CreateSessionResponse, DebriefView
+from interview_core.api_schema import (
+    AuthConfig,
+    CreateSessionRequest,
+    CreateSessionResponse,
+    DebriefView,
+    UserPublic,
+)
 from interview_core.messages import AgentMessage, DataMessage
 from interview_core.problem import Level, ProblemPublic
 
@@ -29,6 +35,8 @@ class Contracts(BaseModel):
     create_session_request: CreateSessionRequest
     create_session_response: CreateSessionResponse
     debrief_view: DebriefView
+    user: UserPublic
+    auth_config: AuthConfig
 
 
 def _drop_property_titles(node: Any) -> None:
