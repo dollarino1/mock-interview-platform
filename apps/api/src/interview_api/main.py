@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from interview_core.content import load_content
-from interview_core.llm import CallSite, client_for, load_llm_config
+from interview_core.llm import CallSite, LLMClients, Route, load_llm_config
 from openai import AsyncOpenAI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from starlette.middleware.sessions import SessionMiddleware
@@ -31,19 +31,20 @@ def create_app(
         app.state.llm_config = load_llm_config()
         engine = create_async_engine(settings.database_url, pool_pre_ping=True)
         app.state.sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
-        client, site = scoring_client, app.state.llm_config.call_sites[CallSite.SCORING]
-        owns_client = client is None
-        if client is None:
-            try:
-                client, site = client_for(app.state.llm_config, CallSite.SCORING)
-            except RuntimeError as e:  # missing API key: debriefs fail with that reason
-                log.warning("scoring disabled: %s", e)
+        # One client per LLM provider for the process; tests inject a fake scoring client.
+        llm_clients = LLMClients(app.state.llm_config)
+        if scoring_client is not None:
+            site = app.state.llm_config.call_sites[CallSite.SCORING]
+            route: Route = [(scoring_client, site)]
+        else:
+            route = llm_clients.route(CallSite.SCORING)
+            if not route:  # no API key: debriefs fail with that reason instead of the API
+                log.warning("scoring disabled: no scoring provider has an API key set")
         app.state.scoring = ScoringJobs(
             sessionmaker=app.state.sessionmaker,
             content=app.state.content,
             llm_config=app.state.llm_config,
-            site=site,
-            client=client,
+            route=route,
         )
         try:
             try:
@@ -55,8 +56,7 @@ def create_app(
             yield
         finally:
             await app.state.scoring.aclose()
-            if owns_client and client is not None:
-                await client.close()
+            await llm_clients.aclose()
             await engine.dispose()
 
     app = FastAPI(title="Mock Interview API", lifespan=lifespan)

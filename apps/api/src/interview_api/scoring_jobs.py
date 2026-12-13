@@ -12,10 +12,9 @@ import logging
 import uuid
 
 from interview_core.content import ContentBank
-from interview_core.llm import CallSiteConfig, LLMConfig
+from interview_core.llm import CallSite, LLMConfig, Route
 from interview_core.records import BoardRevision, PhaseRecord, RequirementRecord, TranscriptSegment
 from interview_core.scoring import ScoringSession, score_session
-from openai import AsyncOpenAI
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -65,14 +64,12 @@ class ScoringJobs:
         sessionmaker: async_sessionmaker[AsyncSession],
         content: ContentBank,
         llm_config: LLMConfig,
-        site: CallSiteConfig,
-        client: AsyncOpenAI | None,
+        route: Route,
     ) -> None:
         self._sessionmaker = sessionmaker
         self._content = content
         self._llm_config = llm_config
-        self._site = site
-        self._client = client
+        self._route = route
         self._limit = asyncio.Semaphore(MAX_CONCURRENT)
         self._tasks: set[asyncio.Task[None]] = set()
 
@@ -119,8 +116,9 @@ class ScoringJobs:
             await db.commit()
             session = await load_scoring_session(db, session_id, self._content)
 
-        if self._client is None:
-            provider = self._llm_config.providers[self._site.provider]
+        if not self._route:
+            site = self._llm_config.call_sites[CallSite.SCORING]
+            provider = self._llm_config.providers[site.provider]
             await self._finish(session_id, error=f"{provider.api_key_env} is not set")
             return
         if not any(t.speaker == "candidate" for t in session.transcript):
@@ -128,7 +126,7 @@ class ScoringJobs:
             return
 
         rubric = self._content.rubrics[session.problem.rubric]
-        result = await score_session(self._client, self._site, rubric, session)
+        result = await score_session(self._route, rubric, session)
         async with self._sessionmaker() as db:
             if result.calls:  # scoring cost counts toward the session, like every LLM call
                 calls = [
@@ -147,13 +145,20 @@ class ScoringJobs:
                 ]
                 await db.execute(insert(LLMCallRow).values(calls).on_conflict_do_nothing())
                 await db.commit()
+        # After a failover the debrief comes from a fallback: record the model that answered.
+        used = f"{result.calls[-1].provider}/{result.calls[-1].model}" if result.calls else None
         if result.value is None:
-            await self._finish(session_id, error=result.error or "scoring failed")
+            await self._finish(session_id, error=result.error or "scoring failed", model=used)
         else:
-            await self._finish(session_id, debrief=result.value.model_dump(mode="json"))
+            await self._finish(session_id, debrief=result.value.model_dump(mode="json"), model=used)
 
     async def _finish(
-        self, session_id: uuid.UUID, *, debrief: dict[str, object] | None = None, error: str = ""
+        self,
+        session_id: uuid.UUID,
+        *,
+        debrief: dict[str, object] | None = None,
+        error: str = "",
+        model: str | None = None,
     ) -> None:
         async with self._sessionmaker() as db:
             job = await db.get(DebriefRow, session_id)
@@ -162,7 +167,7 @@ class ScoringJobs:
             job.status = DebriefStatus.DONE if debrief is not None else DebriefStatus.FAILED
             job.debrief = debrief
             job.error = None if debrief is not None else error
-            job.model = f"{self._site.provider}/{self._site.model}"
+            job.model = model
             await db.commit()
         if debrief is None:
             log.warning("scoring %s failed: %s", session_id, error)
