@@ -8,10 +8,9 @@ import os
 from dataclasses import dataclass
 from typing import Any
 
-from interview_core.llm import CallSite, LLMConfig, client_for
+from interview_core.llm import CallSite, LLMClients, LLMConfig
 from livekit.agents import NOT_GIVEN, llm, stt, tts
 from livekit.plugins import cartesia, deepgram, groq, openai
-from openai import AsyncOpenAI
 
 from interview_agent.settings import AgentSettings
 
@@ -72,18 +71,40 @@ def build_tts(settings: AgentSettings) -> Labelled[tts.TTS[Any]]:
 @dataclass(frozen=True)
 class InterviewerLLM:
     plugin: llm.LLM[Any]
-    client: AsyncOpenAI
-    """Owned by us, not the plugin (we passed it in): close it on job shutdown."""
     provider: str
+    """The primary target (for the latency report); fallbacks show up per call in llm_calls."""
     model: str
 
 
-def build_interviewer_llm(config: LLMConfig) -> InterviewerLLM:
-    client, site = client_for(config, CallSite.INTERVIEWER)
-    plugin = openai.LLM(
-        model=site.model,
-        client=client,
-        max_completion_tokens=site.max_tokens,
-        reasoning_effort=site.reasoning_effort or NOT_GIVEN,
+FALLBACK_ATTEMPT_TIMEOUT_S = 5.0
+FALLBACK_FIRST_TOKEN_TIMEOUT_S = 3.0
+"""A voice turn can't wait long: move to the next provider if no token comes in this time."""
+
+
+def build_interviewer_llm(clients: LLMClients) -> InterviewerLLM:
+    """The interviewer LLM over the call site's route. With fallbacks configured, LiveKit's
+    FallbackAdapter tries them in order when a provider errors or is too slow to start. Clients
+    belong to `clients` (one per provider per process), closed with it on shutdown."""
+    route = clients.route(CallSite.INTERVIEWER)
+    if not route:
+        raise RuntimeError("no interviewer provider has an API key set")
+    plugins: list[llm.LLM[Any]] = [
+        openai.LLM(
+            model=site.model,
+            client=client,
+            max_completion_tokens=site.max_tokens,
+            reasoning_effort=site.reasoning_effort or NOT_GIVEN,
+        )
+        for client, site in route
+    ]
+    plugin = (
+        plugins[0]
+        if len(plugins) == 1
+        else llm.FallbackAdapter(
+            plugins,
+            attempt_timeout=FALLBACK_ATTEMPT_TIMEOUT_S,
+            first_token_timeout=FALLBACK_FIRST_TOKEN_TIMEOUT_S,
+        )
     )
-    return InterviewerLLM(plugin, client, site.provider, site.model)
+    primary = route[0][1]
+    return InterviewerLLM(plugin, primary.provider, primary.model)

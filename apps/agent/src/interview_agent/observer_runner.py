@@ -13,9 +13,8 @@ import logging
 import time
 from collections.abc import Callable
 
-from interview_core.llm import CallSiteConfig
+from interview_core.llm import Route
 from interview_core.observer import observe, render_observer_input
-from openai import AsyncOpenAI
 
 from interview_agent.board import BoardTracker
 from interview_agent.observations import ObservationQueue, Queued
@@ -31,8 +30,7 @@ class ObserverRunner:
     def __init__(
         self,
         *,
-        client: AsyncOpenAI,
-        site: CallSiteConfig,
+        route: Route,
         system_prompt: str,
         board: BoardTracker,
         queue: ObservationQueue,
@@ -41,8 +39,7 @@ class ObserverRunner:
         settle_s: float = BOARD_SETTLE_S,
     ) -> None:
         self._settle_s = settle_s
-        self._client = client
-        self._site = site
+        self._route = route
         self._system = system_prompt
         self._board = board
         self._queue = queue
@@ -94,7 +91,7 @@ class ObserverRunner:
             transcript=self._recorder.recent_transcript(),
             already_raised=self._queue.raised,
         )
-        result = await observe(self._client, self._site, system=self._system, user=user)
+        result = await observe(self._route, system=self._system, user=user)
         self._recorder.add_llm_calls(result.calls)
         if result.observation is None:
             log.warning("observer skipped rev %d: %s", change.rev, result.error)

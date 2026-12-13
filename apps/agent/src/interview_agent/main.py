@@ -16,7 +16,7 @@ from dotenv import load_dotenv
 from interview_core.content import ContentBank, load_content
 from interview_core.dispatch import AGENT_NAME, DispatchMetadata
 from interview_core.levels import level_policy
-from interview_core.llm import CallSite, client_for, load_llm_config
+from interview_core.llm import CallSite, LLMClients, load_llm_config
 from interview_core.messages import (
     AGENT_TOPIC,
     DATA_TOPIC,
@@ -86,8 +86,8 @@ async def entrypoint(ctx: JobContext) -> None:
     stt = build_stt(settings)
     tts = build_tts(settings)
     llm_config = ctx.proc.userdata["llm_config"]
-    llm = build_interviewer_llm(llm_config)
-    observer_client, observer_site = client_for(llm_config, CallSite.OBSERVER)
+    llm_clients = LLMClients(llm_config)  # one client per provider for this job
+    llm = build_interviewer_llm(llm_clients)
     recorder = SessionRecorder(
         api_url=settings.api_url,
         token=settings.agent_api_token.get_secret_value(),
@@ -104,8 +104,7 @@ async def entrypoint(ctx: JobContext) -> None:
         start=time.monotonic(),
     )
     observer = ObserverRunner(
-        client=observer_client,
-        site=observer_site,
+        route=llm_clients.route(CallSite.OBSERVER),
         system_prompt=render_observer_prompt(problem, content.rubrics[problem.rubric]),
         board=board,
         queue=queue,
@@ -282,8 +281,7 @@ async def entrypoint(ctx: JobContext) -> None:
         recorder.add_phase_events(phases.drain_timeline())
         recorder.add_requirements(requirements.drain_new(recorder.ms_at))
         await recorder.aclose()  # final flush, then reports the session finished (scoring)
-        await llm.client.close()
-        await observer_client.close()
+        await llm_clients.aclose()
 
     ctx.add_shutdown_callback(cleanup)
 

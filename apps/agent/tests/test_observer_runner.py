@@ -7,8 +7,7 @@ from interview_agent.observer_runner import ObserverRunner
 def test_a_burst_of_edits_is_observed_once_after_the_board_settles() -> None:
     async def scenario() -> int:
         runner = ObserverRunner(
-            client=cast(Any, None),
-            site=cast(Any, None),
+            route=[],
             system_prompt="",
             board=cast(Any, None),
             queue=cast(Any, None),
