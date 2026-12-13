@@ -20,6 +20,13 @@ class SessionStatus(StrEnum):
     ENDED = "ended"
 
 
+class DebriefStatus(StrEnum):
+    PENDING = "pending"
+    RUNNING = "running"
+    DONE = "done"
+    FAILED = "failed"
+
+
 def _str_enum(enum: type[StrEnum], name: str) -> Enum:
     """Store enum *values* as VARCHAR with a CHECK constraint (no native PG enum to migrate)."""
     return Enum(
@@ -150,3 +157,24 @@ class RevealedRequirementRow(Base):
     number: Mapped[int] = mapped_column(Integer, primary_key=True)
     text: Mapped[str] = mapped_column(Text)
     revealed_ms: Mapped[int] = mapped_column(Integer)
+
+
+class DebriefRow(Base):
+    """The scoring job and its result, one per session. The row *is* the job record: pending and
+    running rows are picked up again when the API restarts (scoring_jobs.py)."""
+
+    __tablename__ = "debriefs"
+
+    session_id: Mapped[uuid.UUID] = _session_fk()
+    status: Mapped[DebriefStatus] = mapped_column(
+        _str_enum(DebriefStatus, "debrief_status"), default=DebriefStatus.PENDING
+    )
+    debrief: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    """interview_core.debrief.Debrief, when done."""
+    error: Mapped[str | None] = mapped_column(Text)
+    model: Mapped[str | None] = mapped_column(String(100))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

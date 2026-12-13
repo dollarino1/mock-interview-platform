@@ -1,6 +1,7 @@
 import asyncio
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack
 from pathlib import Path
 
 import asyncpg  # type: ignore[import-untyped]
@@ -11,6 +12,7 @@ from fastapi.testclient import TestClient
 from interview_api.main import create_app
 from interview_api.settings import Settings
 from livekit import api
+from openai import AsyncOpenAI
 from pydantic import SecretStr
 
 API_DIR = Path(__file__).resolve().parents[1]
@@ -91,6 +93,21 @@ def db_client(database_url: str, tmp_path: Path) -> Iterator[TestClient]:
     asyncio.run(_execute(database_url, "TRUNCATE interview_sessions CASCADE"))
     with TestClient(create_app(_settings(database_url, tmp_path))) as c:
         yield c
+
+
+@pytest.fixture
+def make_db_client(
+    database_url: str, tmp_path: Path
+) -> Iterator[Callable[[AsyncOpenAI | None], TestClient]]:
+    """Like db_client, with an injected scoring LLM client (a fake, in tests)."""
+    asyncio.run(_execute(database_url, "TRUNCATE interview_sessions CASCADE"))
+    with ExitStack() as stack:
+
+        def make(scoring_client: AsyncOpenAI | None) -> TestClient:
+            app = create_app(_settings(database_url, tmp_path), scoring_client=scoring_client)
+            return stack.enter_context(TestClient(app))
+
+        yield make
 
 
 @pytest.fixture

@@ -8,6 +8,7 @@ from interview_core.content import ContentBank
 from interview_core.llm import LLMConfig
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from interview_api.scoring_jobs import ScoringJobs
 from interview_api.settings import Settings
 
 
@@ -26,6 +27,11 @@ def get_llm_config(request: Request) -> LLMConfig:
     return config
 
 
+def get_scoring(request: Request) -> ScoringJobs:
+    jobs: ScoringJobs = request.app.state.scoring
+    return jobs
+
+
 async def get_db(request: Request) -> AsyncIterator[AsyncSession]:
     sessionmaker: async_sessionmaker[AsyncSession] = request.app.state.sessionmaker
     async with sessionmaker() as session:
@@ -36,3 +42,4 @@ SettingsDep = Annotated[Settings, Depends(get_settings)]
 ContentDep = Annotated[ContentBank, Depends(get_content)]
 LLMConfigDep = Annotated[LLMConfig, Depends(get_llm_config)]
 DbDep = Annotated[AsyncSession, Depends(get_db)]
+ScoringDep = Annotated[ScoringJobs, Depends(get_scoring)]

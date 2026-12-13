@@ -2,6 +2,7 @@
 
 import hmac
 import uuid
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -14,15 +15,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from interview_api.db import (
     Base,
     BoardRevisionRow,
+    DebriefRow,
+    DebriefStatus,
     InterviewSession,
     LLMCallRow,
     ObservationRow,
     PhaseEventRow,
     RevealedRequirementRow,
+    SessionStatus,
     TranscriptSegmentRow,
     TurnLatencyRow,
 )
-from interview_api.deps import DbDep, LLMConfigDep, SettingsDep
+from interview_api.deps import DbDep, LLMConfigDep, ScoringDep, SettingsDep
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -92,3 +96,23 @@ async def ingest_records(
         )
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/sessions/{session_id}/finished", status_code=status.HTTP_202_ACCEPTED)
+async def session_finished(session_id: uuid.UUID, db: DbDep, scoring: ScoringDep) -> Response:
+    """The agent is done (interview ended, or the candidate left) and has flushed its records:
+    mark the session ended and score it. Idempotent: a repeat never re-scores a done debrief."""
+    session = await db.get(InterviewSession, session_id)
+    if session is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown session")
+    if session.status != SessionStatus.ENDED:
+        session.status = SessionStatus.ENDED
+        session.ended_at = datetime.now(UTC)
+    await db.execute(
+        insert(DebriefRow)
+        .values(session_id=session_id, status=DebriefStatus.PENDING)
+        .on_conflict_do_nothing()
+    )
+    await db.commit()
+    scoring.enqueue(session_id)
+    return Response(status_code=status.HTTP_202_ACCEPTED)
