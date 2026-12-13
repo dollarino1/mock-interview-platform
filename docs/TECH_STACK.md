@@ -15,7 +15,7 @@
 | TTS | Candidates: **Kokoro** (open, self-hosted) vs Cartesia | Decided by Phase 1 latency/quality test |
 | API | **FastAPI** + Pydantic v2 | |
 | DB | **PostgreSQL**, SQLAlchemy 2.0 async + Alembic | JSONB for board graphs |
-| Jobs | **Procrastinate** (Postgres-backed task queue) | No Redis needed |
+| Jobs | `debriefs` table as the job record, run in the API process (D10) | No queue or worker to run; Procrastinate when volume needs workers |
 | Contracts | Pydantic → JSON Schema → generated TS types | Python is the single source of truth |
 | Observability | OpenTelemetry (LiveKit Agents emits per-turn metrics) | Track latency + tokens + cost per session |
 
@@ -78,7 +78,8 @@ considering for scoring if no open model reaches the eval bar there.
 | D6 | Frontend: Vite + React + TS, static build; Node only at build time | **Accepted** |
 | D7 | LLMs: open-weight models via cheap OpenAI-compatible providers; model per call site picked by eval | **Accepted** (models TBD in Phase 1–2) |
 | D8 | STT/TTS: open (Groq Whisper, Kokoro) vs commercial (Deepgram, Cartesia) | Open, decided by the Phase 1 test |
-| D9 | Starting models: `openai/gpt-oss-120b` on Groq (interviewer, observer), `deepseek-v4-pro` (scoring) | Interviewer + observer **confirmed by text evals** (2026-12-13); voice p50 still to measure |
+| D9 | Starting models: `openai/gpt-oss-120b` on Groq (interviewer, observer, and scoring at high effort since 2026-12-13; `deepseek-v4-pro` was the scoring plan) | Interviewer + observer **confirmed by text evals** (2026-12-13); voice p50 still to measure |
+| D10 | Scoring jobs: the `debriefs` row is the job record (pending → running → done/failed), run in-process by the API, resumed on startup. One job type, about one per interview, latency irrelevant: a queue + worker (Procrastinate) adds a process and a schema for nothing yet | Accepted (2026-12-13) |
 
 **D9 notes (2026-12-07).** The Phase 0 placeholders were stale. Groq now lists
 `llama-3.3-70b-versatile` without a public price, and DeepSeek has retired `deepseek-reasoner`. gpt-oss-120b

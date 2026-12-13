@@ -14,7 +14,7 @@
            ▼                                                                            │ REST
 ┌─────────────────────────────────────────────────────────────────────────────────────▼─────────────┐
 │ apps/api (FastAPI): sessions · problem bank · LiveKit token minting + agent dispatch ·              │
-│   transcript/board persistence · scoring job (Procrastinate → DeepSeek) · debrief API · serves web  │
+│   transcript/board persistence · scoring job (in-process → Groq)   · debrief API · serves web  │
 └───────────────────────────────────────┬────────────────────────────────────────────────────────────┘
                                         ▼
                                    PostgreSQL
@@ -76,8 +76,11 @@ Turn-taking is the hardest part of a voice product to build yourself, so we take
 - Owns Postgres (SQLAlchemy 2.0 async, Alembic).
 - Mints LiveKit access tokens and dispatches the agent to the room.
 - Serves problems/rubrics from `content/` (validated by `packages/core` models at startup).
-- On session end, enqueues a **scoring job** (Procrastinate): reasoning model over the full transcript,
-  board history and rubric, JSON output validated against the `Debrief` model.
+- On session end (the agent's final flush, then `POST /api/internal/sessions/{id}/finished`), creates a pending
+  `debriefs` row and runs the **scoring job** in-process (`scoring_jobs.py`; pending/running rows resume on
+  startup): one reasoning-model call over the numbered transcript, board revisions, phase timeline and revealed
+  requirements, validated as a `Debrief` and checked against the session (every dimension once, every cited
+  T<line>/B<revision> real, every quote really said), one retry, then `failed` with the reason.
 - Serves `apps/web/dist` as static files (or put a CDN in front later).
 
 ### packages/core

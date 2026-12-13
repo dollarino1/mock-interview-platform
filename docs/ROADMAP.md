@@ -82,7 +82,11 @@ fails, try a bigger open model for the observer only.
 **Exit:** full 35/45/60-minute sessions run start to wrap-up without manual intervention.
 
 ## Phase 4 — Debrief + eval (≈ 1 week)
-- [ ] Scoring job (Procrastinate → DeepSeek reasoning model), Pydantic-validated, evidence-cited scores
+- [x] Phase timeline + revealed requirements persisted (`phase_events`, `revealed_requirements`)
+- [x] Rubric anchors 1-5 for every dimension at every level
+- [x] Scoring job (in-process, `debriefs` row as the job; gpt-oss-120b on Groq at high effort), Pydantic-validated,
+      every score cites transcript lines / board revisions that are checked to exist
+- [ ] First real scoring run (needs Groq tokens)
 - [ ] Debrief page: scores, strengths/gaps, transcript, board replay
 - [ ] **Eval set**: 15–20 scripted sessions with human-assigned scores, plus checks for answer leaking,
       reply length, and observer relevance. Run on every prompt/model change.
