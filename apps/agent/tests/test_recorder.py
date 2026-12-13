@@ -13,13 +13,22 @@ from livekit.agents.metrics import LLMMetrics
 STACK = Stack(stt="groq/whisper", llm_provider="groq", llm_model="m", tts="kokoro/af_heart")
 
 
-def _reporter(handler: Any) -> SessionRecorder:
+def _reporter(handler: Any, *, raw: bool = False) -> SessionRecorder:
+    """`handler` sees record batches; the end-of-job `finished` report is answered here unless
+    `raw` (tests about that report see every request)."""
+
+    def route(req: httpx.Request) -> httpx.Response:
+        if not raw and req.url.path.endswith("/finished"):
+            return httpx.Response(202)
+        response: httpx.Response = handler(req)
+        return response
+
     return SessionRecorder(
         api_url="http://api.test",
         token="tok",
         session_id=uuid.uuid4(),
         stack=STACK,
-        transport=httpx.MockTransport(handler),
+        transport=httpx.MockTransport(route),
     )
 
 
@@ -165,3 +174,19 @@ def test_failed_send_keeps_newer_observation_state() -> None:
     assert bodies[0]["observations"][0]["used_how"] is None
     [resent] = bodies[1]["observations"]
     assert resent["used_how"] == "reply"
+
+
+def test_close_flushes_then_reports_the_session_finished() -> None:
+    paths: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        paths.append(req.url.path.rsplit("/", 1)[-1])
+        return httpx.Response(204 if paths[-1] == "records" else 202)
+
+    async def run() -> None:
+        rep = _reporter(handler, raw=True)
+        rep.on_metrics(_llm_metrics())
+        await rep.aclose()
+
+    asyncio.run(run())
+    assert paths == ["records", "finished"]  # scoring starts only after the final records

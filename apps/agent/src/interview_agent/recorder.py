@@ -104,6 +104,7 @@ class SessionRecorder:
             transport=transport,
         )
         self._path = f"/api/internal/sessions/{session_id}/records"
+        self._finished_path = f"/api/internal/sessions/{session_id}/finished"
         self._stack = stack
         self._t0 = time.monotonic()
         self._pending = _Pending()
@@ -248,11 +249,22 @@ class SessionRecorder:
         self._task = asyncio.create_task(self._run(), name="recorder-flush")
 
     async def aclose(self) -> None:
+        """Job shutdown: send what's left, then tell the API the session is finished so it scores
+        the debrief. Called once per job, whether the interview ended or the candidate left."""
         if self._task:
             self._task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await self._task
-        await self.flush()  # final best-effort send on job shutdown
+        await self.flush()
+        if not self._pending.batch().is_empty:
+            await self.flush()  # one more try: scoring reads what reached the API
+        if not self._pending.batch().is_empty:
+            log.error("finishing with unsent records; the debrief will miss them")
+        try:
+            res = await self._http.post(self._finished_path)
+            res.raise_for_status()
+        except httpx.HTTPError as e:
+            log.error("could not report the session finished (no debrief): %s", e)
         await self._http.aclose()
 
     async def _run(self) -> None:

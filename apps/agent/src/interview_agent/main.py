@@ -278,7 +278,10 @@ async def entrypoint(ctx: JobContext) -> None:
         with contextlib.suppress(asyncio.CancelledError):
             await steering
         await observer.aclose()
-        await recorder.aclose()
+        # steer() is gone: hand over the last timeline entries (the finish) before the final flush.
+        recorder.add_phase_events(phases.drain_timeline())
+        recorder.add_requirements(requirements.drain_new(recorder.ms_at))
+        await recorder.aclose()  # final flush, then reports the session finished (scoring)
         await llm.client.close()
         await observer_client.close()
 
