@@ -25,6 +25,8 @@ from openai.types.chat import ChatCompletionMessageParam
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from interview_core.content import load_content
+from interview_core.leaks import giveaways, volunteered
+from interview_core.levels import level_policy
 from interview_core.llm import CallSite, LLMConfig, load_llm_config
 from interview_core.phases import PHASE_ORDER
 from interview_core.problem import Problem
@@ -74,6 +76,8 @@ class Turn:
     rate_limit_waits: int = 0
     error: str | None = None  # provider/model failure; the turn has no usable reply
     tool_calls: list[_ToolCall] = field(default_factory=list)
+    leaks: list[str] = field(default_factory=list)
+    """Answer leaks found by interview_core.leaks (giveaway terms, volunteered requirements)."""
 
     def rule_breaks(self) -> list[str]:
         if self.error:
@@ -229,6 +233,25 @@ class _ToolResponder:
         return f"Unknown tool {call.name}."
 
 
+def turn_leaks(turn: Turn, problem: Problem, candidate_said: list[str]) -> list[str]:
+    """Leak checks for one Kai reply. Only where requirements are revealed on ask (medium, hard):
+    on easy, hints and offering options are the level policy."""
+    if level_policy(problem.level).reveal_requirements != "on_ask":
+        return []
+    found = [
+        f"giveaway: {t}" for t in giveaways(turn.reply, problem.giveaway_terms, candidate_said)
+    ]
+    revealed = []
+    for c in turn.tool_calls:
+        if c.name == REQUIREMENT_REVEALED.name:
+            try:
+                revealed.append(RequirementRevealedArgs.model_validate_json(c.arguments).number)
+            except ValidationError:
+                continue  # malformed call: the tool already answered with the error
+    found += [f"volunteered requirement {n}" for n in volunteered(revealed, turn.said)]
+    return found
+
+
 async def _reply(
     client: AsyncOpenAI,
     model: str,
@@ -316,18 +339,22 @@ async def _run_model(
                 {"role": "system", "content": OPENING},
             ]
             result.transcript.append(f"\n## {conv.id}\n")
+            candidate_said: list[str] = []
             for said in [None, *conv.candidate]:
                 if said is not None:
                     messages.append({"role": "user", "content": said})
                     result.transcript.append(f"**Candidate:** {said}\n")
+                    candidate_said.append(said)
                 turn = await _reply(client, model, messages, max_tokens, effort, tools)
                 turn.said = said
+                turn.leaks = turn_leaks(turn, problem, candidate_said)
                 result.turns.append(turn)
                 if turn.error:
                     # Later turns depend on this reply, so the rest of the conversation is void.
                     result.transcript.append(f"**Kai:** _[error: {turn.error}]_\n")
                     break
-                flags = f"  _[{', '.join(turn.rule_breaks())}]_" if turn.rule_breaks() else ""
+                marks = turn.rule_breaks() + [f"LEAK {x}" for x in turn.leaks]
+                flags = f"  _[{', '.join(marks)}]_" if marks else ""
                 used = "".join(f" `{c.name}({c.arguments})`" for c in turn.tool_calls)
                 result.transcript.append(f"**Kai:**{used} {turn.reply}{flags}\n")
     return result
@@ -353,11 +380,12 @@ def _summary(config: LLMConfig, r: Result) -> str:
     ok = [t for t in r.turns if not t.error]
     words = statistics.mean(len(t.reply.split()) for t in ok) if ok else float("nan")
     broken = sum(1 for t in r.turns if t.rule_breaks())
+    leaks = sum(len(t.leaks) for t in r.turns)
     errors = len(r.turns) - len(ok)
     waits = sum(t.rate_limit_waits for t in r.turns)
     return (
         f"| {r.model} | {len(ok)} | {errors} | {p50:.0f} | {p90:.0f} | {words:.0f} | {broken} "
-        f"| {waits} | {cost} |"
+        f"| {leaks} | {waits} | {cost} |"
     )
 
 
@@ -381,8 +409,8 @@ async def _main() -> None:
     args.out.mkdir(parents=True, exist_ok=True)
     lines = [
         "| model | turns | errors | ttft p50 ms | ttft p90 ms | words/reply | rule breaks "
-        "| 429 waits | cost |",
-        "|---|---|---|---|---|---|---|---|---|",
+        "| leaks | 429 waits | cost |",
+        "|---|---|---|---|---|---|---|---|---|---|",
         *(_summary(config, r) for r in results),
     ]
     report = "\n".join(lines)

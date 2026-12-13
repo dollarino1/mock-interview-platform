@@ -69,3 +69,18 @@ def test_ttft_includes_the_tool_round_before_the_spoken_reply() -> None:
     assert merged.total_ms == 1100.0
     assert (merged.input_tokens, merged.cached_tokens, merged.output_tokens) == (220, 100, 30)
     assert merged.reply == "Good, let's look at the numbers." and len(merged.tool_calls) == 1
+
+
+def test_turn_leaks_apply_where_requirements_are_revealed_on_ask(repo_content_dir: Path) -> None:
+    from interview_core.scripts.bakeoff_llm import _ToolCall, turn_leaks
+
+    bank = load_content(repo_content_dir)
+    reveal = _ToolCall("1", "requirement_revealed", '{"number": 2}')
+    turn = Turn(
+        "Messages arrive in order.", "Use WebSockets.", 1.0, 2.0, 1, 0, 1, tool_calls=[reveal]
+    )
+    medium = turn_leaks(turn, bank.problems["chat-messaging"], ["Messages arrive in order."])
+    assert medium == ["giveaway: WebSocket", "volunteered requirement 2"]
+    # Easy allows hints and options: the same reply isn't a leak there.
+    easy = Turn("Which storage?", "Redis or a SQL table?", 1.0, 2.0, 1, 0, 1)
+    assert turn_leaks(easy, bank.problems["url-shortener"], ["Which storage?"]) == []
