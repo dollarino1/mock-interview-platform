@@ -109,18 +109,30 @@ def test_held_turns_get_one_catch_up_after_drawing_and_talking_stop() -> None:
     policy.agent_state("listening", 0)
     policy.board_changed(10)
     assert policy.drawing(10 + DRAWING_S - 1)
-    policy.hold()  # Kai stayed quiet on a thinking-aloud turn
-    assert not policy.catch_up_due(15)  # still drawing
-    assert not policy.catch_up_due(10 + DRAWING_S - 1)
-    assert policy.catch_up_due(10 + DRAWING_S)  # quiet >= 8 s and the board idle
+    policy.owe("catch up")  # Kai stayed quiet on a thinking-aloud turn
+    policy.owe("catch up")  # a second held turn owes nothing extra
+    assert not policy.owed_due(15)  # still drawing
+    assert not policy.owed_due(10 + DRAWING_S - 1)
+    assert policy.owed_due(10 + DRAWING_S)  # quiet >= 8 s and the board idle
+    assert policy.take_owed() == "catch up"
     policy.spoke_proactively(10 + DRAWING_S)
-    assert not policy.catch_up_due(60)  # owed reply was given
+    assert not policy.owed_due(60)  # owed reply was given
     assert not policy.proactive_due(60)  # and it counts toward the proactive gap
 
 
-def test_a_normal_reply_clears_a_held_turn() -> None:
+def test_a_normal_reply_settles_what_is_owed() -> None:
     policy = TurnPolicy(Level.EASY)
     policy.agent_state("listening", 0)
-    policy.hold()
+    policy.owe("catch up")
     policy.replied()
-    assert not policy.catch_up_due(100)
+    assert not policy.owed_due(100)
+
+
+def test_owed_replies_are_combined_into_one() -> None:
+    policy = TurnPolicy(Level.HARD)
+    policy.agent_state("listening", 0)
+    policy.owe("catch up")
+    policy.owe("phase moved on")
+    assert policy.owed_due(10)
+    assert policy.take_owed() == "catch up\nphase moved on"
+    assert not policy.owed_due(20)

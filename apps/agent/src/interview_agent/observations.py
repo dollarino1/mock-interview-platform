@@ -13,7 +13,8 @@ Rules (docs/INTERVIEWER.md, "Observing the board"):
 Drawing mode: while the candidate is drawing (board edited in the last DRAWING_S), Kai doesn't
 answer thinking-aloud ("probably a client here", "right, and..."); it only answers when addressed
 (`addressed_to_kai`). What was said is kept, and once the candidate stops talking and drawing, Kai
-catches up with one reply. A real interviewer lets the candidate draw.
+catches up with one reply (an "owed" reply, like a transition forced by the phase timer). A real
+interviewer lets the candidate draw.
 
 Pure logic with an injected clock (seconds, monotonic): unit-tested without LiveKit.
 """
@@ -105,7 +106,7 @@ class TurnPolicy:
         self._quiet_since: float | None = None
         self._last_proactive = float("-inf")
         self._last_board_change = float("-inf")
-        self._held = False
+        self._owed: list[str] = []
 
     def _update(self, now: float) -> None:
         busy = self._user_speaking or self._agent_busy
@@ -130,28 +131,36 @@ class TurnPolicy:
     def drawing(self, now: float) -> bool:
         return now - self._last_board_change < DRAWING_S
 
-    def hold(self) -> None:
-        """Kai stayed silent on a candidate turn; it owes them a reply once they pause."""
-        self._held = True
+    def owe(self, instructions: str) -> None:
+        """Kai owes the candidate a reply at the next pause: a catch-up after staying quiet during
+        drawing, or a transition forced by the phase timer. Duplicates collapse into one."""
+        if instructions not in self._owed:
+            self._owed.append(instructions)
 
-    def _quiet_for(self, now: float) -> float:
+    def quiet_for(self, now: float) -> float:
+        """Seconds since anyone last spoke (0 while the candidate talks or Kai has the floor)."""
         return 0.0 if self._quiet_since is None else now - self._quiet_since
 
-    def catch_up_due(self, now: float) -> bool:
-        return self._held and self._quiet_for(now) >= self.silence_s and not self.drawing(now)
+    def owed_due(self, now: float) -> bool:
+        return bool(self._owed) and self.quiet_for(now) >= self.silence_s and not self.drawing(now)
+
+    def take_owed(self) -> str:
+        """Instructions for the one reply that settles everything owed."""
+        owed, self._owed = self._owed, []
+        return "\n".join(owed)
 
     def proactive_due(self, now: float) -> bool:
         return (
-            self._quiet_for(now) >= self.silence_s  # silence_s > 0, so this also means "quiet"
+            self.quiet_for(now) >= self.silence_s  # silence_s > 0, so this also means "quiet"
             and now - self._last_board_change >= BOARD_IDLE_S
             and now - self._last_proactive >= PROACTIVE_GAP_S
         )
 
     def replied(self) -> None:
-        """Kai answered the candidate (normally or as a catch-up): nothing is owed any more."""
-        self._held = False
+        """Kai answered the candidate: the reply sees the same history ([Phase] messages, held
+        turns), so nothing is owed any more."""
+        self._owed.clear()
 
     def spoke_proactively(self, now: float) -> None:
-        """Kai took the floor unprompted (a catch-up counts too): space the next one out."""
+        """Kai took the floor unprompted (an owed reply counts too): space the next one out."""
         self._last_proactive = now
-        self._held = False

@@ -35,14 +35,20 @@ from livekit.plugins import silero
 from pydantic import ValidationError
 
 from interview_agent.board import BoardTracker
-from interview_agent.interviewer import CATCH_UP, Interviewer
+from interview_agent.interviewer import Interviewer
 from interview_agent.observations import ObservationQueue, TurnPolicy
 from interview_agent.observer_runner import ObserverRunner
+from interview_agent.phase_director import PhaseDirector
 from interview_agent.pipeline import build_interviewer_llm, build_stt, build_tts, missing_env
 from interview_agent.recorder import SessionRecorder, Stack
 from interview_agent.settings import AgentSettings
 
 log = logging.getLogger("interview_agent")
+
+FINISH_PAUSE_S = 1.0
+"""Before the closing line, wait for the candidate to pause this long..."""
+FINISH_GRACE_S = 20.0
+"""...but no longer than this: the session must end."""
 
 
 def prewarm(proc: JobProcess) -> None:
@@ -80,6 +86,7 @@ async def entrypoint(ctx: JobContext) -> None:
     board = BoardTracker()
     queue = ObservationQueue()
     policy = TurnPolicy(problem.level)
+    phases = PhaseDirector(problem.level, problem.duration_min, start=time.monotonic())
     observer = ObserverRunner(
         client=observer_client,
         site=observer_site,
@@ -136,6 +143,7 @@ async def entrypoint(ctx: JobContext) -> None:
         board=board,
         queue=queue,
         policy=policy,
+        phases=phases,
         recorder=recorder,
     )
     background: set[asyncio.Task[None]] = set()
@@ -147,17 +155,47 @@ async def entrypoint(ctx: JobContext) -> None:
 
     ctx.room.register_text_stream_handler(DATA_TOPIC, on_data)
 
-    async def speak_proactively() -> None:
-        """Speak up unprompted, only once the candidate has stopped talking and drawing:
-        a catch-up reply to thinking-aloud Kai held back, or else a high-priority observation."""
+    async def end_interview(closing: str | None) -> None:
+        """Say goodbye (unless Kai already did) once the candidate pauses, then end the job."""
+        deadline = time.monotonic() + FINISH_GRACE_S
+
+        def waiting() -> bool:
+            now = time.monotonic()
+            return policy.quiet_for(now) < FINISH_PAUSE_S and now < deadline
+
+        # A pause is a clock condition (quiet for N s), not an event anything fires: poll it.
+        while waiting():  # noqa: ASYNC110
+            await asyncio.sleep(0.25)
+        if closing is not None:
+            goodbye = session.generate_reply(
+                instructions=closing, tool_choice="none", allow_interruptions=False
+            )
+            await goodbye.wait_for_playout()
+        ctx.shutdown(reason="interview finished")
+
+    async def steer() -> None:
+        """Everything Kai does unprompted, every half second: phase changes from the controller,
+        then replies Kai owes (catch-up after drawing, a forced transition), then a high-priority
+        observation. Owed replies and observations wait until the candidate stops talking and
+        drawing."""
         while True:
             await asyncio.sleep(0.5)
             now = time.monotonic()
-            if policy.catch_up_due(now):
+            directive = phases.tick(now)
+            if directive is not None:
+                if directive.context is not None:
+                    await kai.add_context(directive.context)
+                if directive.owe is not None:
+                    policy.owe(directive.owe)
+                if directive.finish is not None or directive.end:
+                    await end_interview(directive.finish)
+                    return
+            if policy.owed_due(now):
                 # One interjection, not two: a pending observation rides along as the note.
                 policy.spoke_proactively(now)
+                owed = policy.take_owed()
                 _, note = await kai.prepare_reply()
-                session.generate_reply(instructions=f"{CATCH_UP}\n{note}" if note else CATCH_UP)
+                session.generate_reply(instructions=f"{owed}\n{note}" if note else owed)
                 continue
             if not policy.proactive_due(now) or board.latest is None:
                 continue
@@ -177,12 +215,12 @@ async def entrypoint(ctx: JobContext) -> None:
                 )
             )
 
-    proactive = asyncio.create_task(speak_proactively(), name="proactive-observations")
+    steering = asyncio.create_task(steer(), name="steer")
 
     async def cleanup() -> None:
-        proactive.cancel()
+        steering.cancel()
         with contextlib.suppress(asyncio.CancelledError):
-            await proactive
+            await steering
         await observer.aclose()
         await recorder.aclose()
         await llm.client.close()

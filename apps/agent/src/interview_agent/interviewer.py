@@ -6,15 +6,19 @@
   kept in the history, so an unused hint doesn't nag on every later turn.
 - Drawing mode (observations.py): while the candidate draws, turns not addressed to Kai get no
   reply. They stay in the history, and Kai catches up once the candidate pauses.
+- Phases: Kai calls the phase_done tool when a phase's goal is met; the phase director decides
+  and answers with the next [Phase] message (phase_director.py).
 """
 
 import time
 
+from interview_core.phases import Phase
 from interview_core.prompts import read_prompt
-from livekit.agents import Agent, StopResponse, llm
+from livekit.agents import Agent, StopResponse, function_tool, llm
 
 from interview_agent.board import BoardTracker
 from interview_agent.observations import ObservationQueue, TurnPolicy, addressed_to_kai
+from interview_agent.phase_director import PhaseDirector
 from interview_agent.recorder import SessionRecorder
 
 CATCH_UP = read_prompt("catch_up.md").strip()
@@ -38,13 +42,32 @@ class Interviewer(Agent):
         board: BoardTracker,
         queue: ObservationQueue,
         policy: TurnPolicy,
+        phases: PhaseDirector,
         recorder: SessionRecorder,
     ) -> None:
-        super().__init__(instructions=instructions)
+        opening = llm.ChatContext.empty()
+        opening.add_message(role="system", content=phases.opening())
+        super().__init__(instructions=instructions, chat_ctx=opening)
         self._board = board
         self._queue = queue
         self._policy = policy
+        self._phases = phases
         self._recorder = recorder
+
+    @function_tool()
+    async def phase_done(self, phase: Phase) -> str:
+        """Call when the goal of the current interview phase has been met, before you speak.
+
+        Args:
+            phase: The phase whose goal is met (the current phase from the latest [Phase] message).
+        """
+        return self._phases.phase_done(phase, time.monotonic())
+
+    async def add_context(self, text: str) -> None:
+        """Append a system message ([Phase], [Board]) to the kept history, never the prompt."""
+        history = self.chat_ctx.copy()
+        history.add_message(role="system", content=text)
+        await self.update_chat_ctx(history)
 
     async def on_user_turn_completed(
         self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage
@@ -58,7 +81,7 @@ class Interviewer(Agent):
             history.insert(new_message)
             await self.update_chat_ctx(history)
             self._recorder.add_held_turn(new_message)
-            self._policy.hold()
+            self._policy.owe(CATCH_UP)
             raise StopResponse()
 
         self._policy.replied()
@@ -77,9 +100,7 @@ class Interviewer(Agent):
         """
         board_msg = self._board.for_interviewer()
         if board_msg is not None:
-            history = self.chat_ctx.copy()
-            history.add_message(role="system", content=board_msg)
-            await self.update_chat_ctx(history)
+            await self.add_context(board_msg)
 
         now = time.monotonic()
         item = None if self._policy.drawing(now) else self._queue.take(now)
