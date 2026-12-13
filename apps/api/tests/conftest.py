@@ -77,6 +77,8 @@ def _settings(database_url: str, tmp_path: Path) -> Settings:
         agent_api_token=SecretStr(AGENT_TOKEN),
         content_dir=REPO_ROOT / "content",
         web_dist_dir=tmp_path / "no-web-build",
+        session_secret=SecretStr("test-session-secret"),
+        dev_login=True,
     )
 
 
@@ -86,6 +88,12 @@ def client(tmp_path: Path) -> Iterator[TestClient]:
     url = "postgresql+asyncpg://nobody:nothing@127.0.0.1:1/none"
     with TestClient(create_app(_settings(url, tmp_path))) as c:
         yield c
+
+
+@pytest.fixture
+def db_settings(database_url: str, tmp_path: Path) -> Settings:
+    """Test settings against the test database, for tests that build their own app."""
+    return _settings(database_url, tmp_path)
 
 
 @pytest.fixture

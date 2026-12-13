@@ -5,7 +5,18 @@ from typing import Any
 
 from interview_core.llm import CallSite
 from interview_core.problem import Level
-from sqlalchemy import DateTime, Enum, Float, ForeignKey, Integer, Numeric, String, Text, func
+from sqlalchemy import (
+    DateTime,
+    Enum,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -39,10 +50,37 @@ def _str_enum(enum: type[StrEnum], name: str) -> Enum:
     )
 
 
-class InterviewSession(Base):
-    __tablename__ = "interview_sessions"
+class UserRow(Base):
+    __tablename__ = "users"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    email: Mapped[str] = mapped_column(String(320), unique=True)
+    """Verified email from the provider; links a GitHub and a Google login to one user."""
+    name: Mapped[str] = mapped_column(String(200), default="")
+    avatar_url: Mapped[str | None] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class UserIdentityRow(Base):
+    """One sign-in method of a user: (provider, the provider's stable user id)."""
+
+    __tablename__ = "user_identities"
+
+    provider: Mapped[str] = mapped_column(String(20), primary_key=True)
+    subject: Mapped[str] = mapped_column(String(200), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+
+
+class InterviewSession(Base):
+    __tablename__ = "interview_sessions"
+    # History (newest first) and the 24 h usage caps both read by user and time.
+    __table_args__ = (Index("ix_interview_sessions_user_created", "user_id", "created_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    """None for sessions created before sign-in existed."""
     problem_id: Mapped[str] = mapped_column(String(100))
     level: Mapped[Level] = mapped_column(_str_enum(Level, "level"))
     status: Mapped[SessionStatus] = mapped_column(

@@ -20,3 +20,24 @@ class Settings(BaseSettings):
     web_dist_dir: Path = Path("apps/web/dist")
     agent_name: str = AGENT_NAME
     token_ttl_minutes: int = 90
+
+    # --- auth (Phase 5) ---
+    session_secret: SecretStr
+    """Signs the session cookie. Long and random; rotating it signs everyone out."""
+    public_url: str = "http://localhost:5173"
+    """The origin users browse to (OAuth redirects come back here; /api is proxied in dev)."""
+    cookie_secure: bool = False
+    """Send the session cookie over HTTPS only. True in production."""
+    session_max_age_days: int = 30
+    github_client_id: str | None = None
+    github_client_secret: SecretStr | None = None
+    google_client_id: str | None = None
+    google_client_secret: SecretStr | None = None
+    dev_login: bool = False
+    """POST /api/auth/dev-login signs in by email with no provider. Local development and tests
+    only: never enable it where the API is reachable by others."""
+
+    # --- usage caps (per user, rolling 24 h) ---
+    daily_session_limit: int = 5
+    daily_cost_limit_usd: float = 1.0
+    """LLM spend (llm_calls.cost_usd, all call sites) across the user's sessions."""

@@ -8,8 +8,9 @@ from interview_core.content import load_content
 from interview_core.llm import CallSite, client_for, load_llm_config
 from openai import AsyncOpenAI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from starlette.middleware.sessions import SessionMiddleware
 
-from interview_api.routes import internal, problems, sessions
+from interview_api.routes import auth, internal, problems, sessions
 from interview_api.scoring_jobs import ScoringJobs
 from interview_api.settings import Settings
 
@@ -64,6 +65,18 @@ def create_app(
     async def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    # Signed (not encrypted) cookie holding only the user id. HTTP-only; SameSite=Lax keeps it off
+    # cross-site POSTs, and the JSON API needs a CORS preflight that nothing grants.
+    app.add_middleware(
+        SessionMiddleware,
+        secret_key=settings.session_secret.get_secret_value(),
+        session_cookie="kai_session",
+        max_age=settings.session_max_age_days * 24 * 3600,
+        same_site="lax",
+        https_only=settings.cookie_secure,
+    )
+
+    app.include_router(auth.router)
     app.include_router(problems.router)
     app.include_router(sessions.router)
     app.include_router(internal.router)
