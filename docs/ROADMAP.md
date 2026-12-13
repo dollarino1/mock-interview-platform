@@ -76,7 +76,8 @@ fails, try a bigger open model for the observer only.
       silence; stuck hints (easy 60 s, medium 120 s, never on hard) as owed replies
 - [x] Hidden requirements numbered in Kai's prompt; `requirement_revealed` tool → `requirements.updated` → Requirements
       tab (all shown from the start on easy)
-- [ ] Problem bank: 3 problems per level
+- [x] Problem bank: 3 problems per level (easy: URL shortener, Pastebin, rate limiter; medium: news feed, chat,
+      web crawler; hard: payments ledger, ride-hailing dispatch, collaborative editor)
 
 **Exit:** full 35/45/60-minute sessions run start to wrap-up without manual intervention.
 
