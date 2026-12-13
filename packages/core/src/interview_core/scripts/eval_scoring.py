@@ -152,7 +152,7 @@ async def _run(
         for s in sessions:  # one at a time: scoring calls are large and free tiers are small
             scoring = s.to_scoring(bank)
             rubric = bank.rubrics[scoring.problem.rubric]
-            r = await score_session(client, site, rubric, scoring)
+            r = await score_session([(client, site)], rubric, scoring)
             cost = sum(
                 config.cost_usd(
                     c.provider,

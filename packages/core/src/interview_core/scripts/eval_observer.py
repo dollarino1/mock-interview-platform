@@ -113,7 +113,7 @@ async def _run(
 
         async def one(system: str, user: str) -> ObserverResult:
             async with limit:
-                return await observe(client, site, system=system, user=user)
+                return await observe([(client, site)], system=system, user=user)
 
         for s in scenarios:
             problem = bank.problems[s.problem_id]

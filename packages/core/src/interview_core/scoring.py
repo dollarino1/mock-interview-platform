@@ -12,12 +12,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from string import Template
 
-from openai import AsyncOpenAI
-
 from interview_core.board_diff import describe_diff, describe_graph, diff_graphs
 from interview_core.debrief import Debrief
 from interview_core.levels import level_policy
-from interview_core.llm import CallSite, CallSiteConfig, StructuredResult, structured_call
+from interview_core.llm import CallSite, Route, StructuredResult, structured_call
 from interview_core.problem import Problem, Rubric
 from interview_core.prompts import bullets, numbered, read_prompt, scale_text
 from interview_core.records import BoardRevision, PhaseRecord, RequirementRecord, TranscriptSegment
@@ -158,7 +156,7 @@ def check_debrief(debrief: Debrief, rubric: Rubric, s: ScoringSession) -> None:
 
 
 async def score_session(
-    client: AsyncOpenAI, site: CallSiteConfig, rubric: Rubric, s: ScoringSession
+    route: Route, rubric: Rubric, s: ScoringSession
 ) -> StructuredResult[Debrief]:
     def parse(text: str) -> Debrief:
         debrief = Debrief.model_validate_json(text)
@@ -166,8 +164,7 @@ async def score_session(
         return debrief
 
     return await structured_call(
-        client,
-        site,
+        route,
         CallSite.SCORING,
         system=render_scoring_prompt(s.problem, rubric),
         user=render_scoring_input(s),

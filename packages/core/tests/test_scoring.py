@@ -174,7 +174,7 @@ def test_score_session_retries_once_with_the_problems(session: Any) -> None:
     async def go() -> Any:
         http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
         async with AsyncOpenAI(base_url="http://llm.test/v1", api_key="k", http_client=http) as c:
-            return await score_session(c, SITE, rubric, s)
+            return await score_session([(c, SITE)], rubric, s)
 
     result = asyncio.run(go())
     assert result.value is not None and result.error is None

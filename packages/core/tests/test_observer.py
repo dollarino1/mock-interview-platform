@@ -56,7 +56,7 @@ def _run(replies: list[str]) -> tuple[Any, list[dict[str, Any]]]:
     async def go() -> Any:
         http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
         async with AsyncOpenAI(base_url="http://llm.test/v1", api_key="k", http_client=http) as c:
-            return await observe(c, SITE, system="sys", user="board")
+            return await observe([(c, SITE)], system="sys", user="board")
 
     return asyncio.run(go()), requests
 

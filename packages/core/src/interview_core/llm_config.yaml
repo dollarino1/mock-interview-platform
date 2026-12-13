@@ -17,6 +17,10 @@ providers:
       deepseek-v4-pro: {input: 1.32, cached_input: 0.044, output: 3.96}
       deepseek-flash: {input: 0.30, cached_input: 0.006, output: 1.20}
 
+# Failover: give a call site `fallbacks: [{provider: <name>, model: <id>}]`, tried in order when the
+# primary is down, slow (interviewer: no first token in 3 s) or rate-limiting (429). The provider
+# needs an entry above with a list price checked on its pricing page, and its API key in the env;
+# a fallback without a key is skipped. None configured yet: there is no second provider key.
 call_sites:
   interviewer:
     provider: groq

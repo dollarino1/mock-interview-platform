@@ -1,5 +1,8 @@
 import asyncio
+import json
+from typing import Any
 
+import httpx
 import pytest
 from interview_core.llm import CallSite, client_for, load_llm_config
 
@@ -72,3 +75,127 @@ call_sites:
     assert config.cost_usd("p", "plain", **tokens) == pytest.approx(2.0 + 1.0)
     assert config.cost_usd("p", "unknown", **tokens) is None
     assert config.cost_usd("nope", "m", **tokens) is None
+
+
+def _fake(status: int, calls: list[str], name: str) -> Any:
+    from openai import AsyncOpenAI
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        calls.append(name)
+        if status != 200:
+            return httpx.Response(status, json={"error": {"message": f"{name} says {status}"}})
+        return httpx.Response(
+            200,
+            json={
+                "id": f"{name}-1",
+                "object": "chat.completion",
+                "created": 0,
+                "model": "m",
+                "choices": [
+                    {
+                        "index": 0,
+                        "finish_reason": "stop",
+                        "message": {"role": "assistant", "content": '{"ok": true}'},
+                    }
+                ],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 2, "total_tokens": 12},
+            },
+        )
+
+    http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    return AsyncOpenAI(
+        base_url=f"http://{name}.test/v1", api_key="k", http_client=http, max_retries=0
+    )
+
+
+def _site(provider: str) -> Any:
+    from interview_core.llm import CallSiteConfig
+
+    return CallSiteConfig(provider=provider, model="m", max_tokens=10)
+
+
+def _two(first: int, second: int, calls: list[str]) -> list[Any]:
+    """groq (answers `first`), then backup (answers `second`)."""
+    return [
+        (_fake(first, calls, "groq"), _site("groq")),
+        (_fake(second, calls, "backup"), _site("backup")),
+    ]
+
+
+def _call(route: Any) -> Any:
+    from interview_core.llm import structured_call
+
+    return asyncio.run(
+        structured_call(route, CallSite.OBSERVER, system="s", user="u", parse=json.loads)
+    )
+
+
+@pytest.mark.parametrize("status", [503, 429])
+def test_outages_and_rate_limits_fail_over_to_the_next_provider(status: int) -> None:
+    calls: list[str] = []
+    route = [
+        (_fake(status, calls, "groq"), _site("groq")),
+        (_fake(200, calls, "backup"), _site("backup")),
+    ]
+    result = _call(route)
+    assert result.value == {"ok": True} and calls == ["groq", "backup"]
+    assert [c.provider for c in result.calls] == ["backup"]  # cost is logged for who answered
+
+
+def test_a_bad_request_does_not_fail_over() -> None:
+    calls: list[str] = []
+    route = [
+        (_fake(400, calls, "groq"), _site("groq")),
+        (_fake(200, calls, "backup"), _site("backup")),
+    ]
+    result = _call(route)
+    assert result.value is None and calls == ["groq"] and "BadRequestError" in result.error
+
+
+def test_when_every_provider_is_down_the_error_names_each() -> None:
+    calls: list[str] = []
+    route = [
+        (_fake(503, calls, "groq"), _site("groq")),
+        (_fake(502, calls, "backup"), _site("backup")),
+    ]
+    result = _call(route)
+    assert result.value is None and "groq/m" in result.error and "backup/m" in result.error
+
+
+def test_no_usable_provider_is_an_error_not_a_crash() -> None:
+    assert "no observer provider" in _call([]).error
+
+
+FALLBACK_CONFIG = """
+providers:
+  groq: {base_url: "http://g", api_key_env: GROQ_KEY_T, prices: {m: {input: 1, output: 1}}}
+  backup: {base_url: "http://b", api_key_env: BACKUP_KEY_T, prices: {m2: {input: 2, output: 2}}}
+call_sites:
+  interviewer: {provider: groq, model: m, max_tokens: 1, fallbacks: [{provider: backup, model: m2}]}
+  observer: {provider: groq, model: m, max_tokens: 1}
+  scoring: {provider: groq, model: m, max_tokens: 1}
+"""
+
+
+def test_fallbacks_are_validated_like_the_primary() -> None:
+    config = load_llm_config(FALLBACK_CONFIG)
+    targets = config.call_sites[CallSite.INTERVIEWER].targets()
+    assert [(t.provider, t.model) for t in targets] == [("groq", "m"), ("backup", "m2")]
+    with pytest.raises(ValueError, match="no price for backup/unpriced"):
+        load_llm_config(FALLBACK_CONFIG.replace("model: m2}", "model: unpriced}"))
+    with pytest.raises(ValueError, match="unknown provider 'nope'"):
+        load_llm_config(
+            FALLBACK_CONFIG.replace("provider: backup, model: m2", "provider: nope, model: m2")
+        )
+
+
+def test_route_skips_providers_without_a_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    from interview_core.llm import LLMClients
+
+    monkeypatch.setenv("GROQ_KEY_T", "k")
+    monkeypatch.delenv("BACKUP_KEY_T", raising=False)
+    clients = LLMClients(load_llm_config(FALLBACK_CONFIG))
+    assert [site.provider for _, site in clients.route(CallSite.INTERVIEWER)] == ["groq"]
+    monkeypatch.setenv("BACKUP_KEY_T", "k")
+    assert [site.provider for _, site in clients.route(CallSite.INTERVIEWER)] == ["groq", "backup"]
+    asyncio.run(clients.aclose())

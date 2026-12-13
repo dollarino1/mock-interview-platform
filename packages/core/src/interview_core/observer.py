@@ -11,12 +11,11 @@ from enum import StrEnum
 from string import Template
 from typing import Literal, Self
 
-from openai import AsyncOpenAI
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from interview_core.board_diff import describe_graph
 from interview_core.graph import DesignGraph
-from interview_core.llm import CallSite, CallSiteConfig, LLMCall, structured_call
+from interview_core.llm import CallSite, LLMCall, Route, structured_call
 from interview_core.problem import Problem, Rubric
 from interview_core.prompts import bullets, read_prompt, scale_text
 
@@ -94,12 +93,9 @@ class ObserverResult:
     error: str | None = None
 
 
-async def observe(
-    client: AsyncOpenAI, site: CallSiteConfig, *, system: str, user: str
-) -> ObserverResult:
+async def observe(route: Route, *, system: str, user: str) -> ObserverResult:
     r = await structured_call(
-        client,
-        site,
+        route,
         CallSite.OBSERVER,
         system=system,
         user=user,
