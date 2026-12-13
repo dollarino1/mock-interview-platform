@@ -68,10 +68,15 @@ fails, try a bigger open model for the observer only.
 - [x] Phase controller (`phase_controller.py`): nudge at 80%, move on at 120%, deep dive absorbs slack, wrap-up
       deadline, early finish
 - [x] Phases wired into Kai: `phase_done` tool, `[Phase]` messages, owed transitions, goodbye + shutdown
-- [ ] **Before merge**: teach `bakeoff_llm` the `phase_done` tool (the interviewer prompt now asks for it), then run
-      the interviewer eval; needs Groq tokens
+- [x] `bakeoff_llm` offers the interviewer tools (`interview_core.tools`, shared with the agent) and times the
+      first spoken token through any tool round trip
+- [ ] **Run the interviewer eval** (`bakeoff_llm`) on the phase + requirements prompt; needs Groq tokens
 - [x] Timer UI (countdown + current phase, `phase.updated` on topic `kai.events`) + Requirements tab (scale rows)
-- [ ] Level policies; problem bank: 3 problems per level; hidden constraints revealed on ask
+- [x] Level policies as data (`prompts/levels.yaml` → `interview_core.levels`): reveal mode, hint timing, proactive
+      silence; stuck hints (easy 60 s, medium 120 s, never on hard) as owed replies
+- [x] Hidden requirements numbered in Kai's prompt; `requirement_revealed` tool → `requirements.updated` → Requirements
+      tab (all shown from the start on easy)
+- [ ] Problem bank: 3 problems per level
 
 **Exit:** full 35/45/60-minute sessions run start to wrap-up without manual intervention.
 

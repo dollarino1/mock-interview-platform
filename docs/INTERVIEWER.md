@@ -29,6 +29,12 @@ Time is a soft budget. At 80% of a phase's time Kai nudges. At 120% Kai moves on
 
 ## Level policy (injected into the system prompt)
 
+Implemented in `prompts/levels.yaml` (validated by `interview_core.levels.LevelPolicy`): `reveal_requirements`
+(upfront | on_ask), `hint_after_s` (silent and not drawing this long = stuck; Kai offers a hint as an owed reply;
+null = never), `proactive_silence_s`, and the prose `prompt`. Follow-up depth and pushback live in the prose.
+When Kai tells the candidate a hidden requirement it calls `requirement_revealed(number)`, and the requirement
+appears in the Requirements tab. The sketch below was the original design:
+
 ```yaml
 easy:
   hints: proactive          # offer a hint after ~60s of silence/stuck
