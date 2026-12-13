@@ -136,3 +136,14 @@ def test_owed_replies_are_combined_into_one() -> None:
     assert policy.owed_due(10)
     assert policy.take_owed() == "catch up\nphase moved on"
     assert not policy.owed_due(20)
+
+
+def test_stuck_needs_silence_and_an_idle_board_for_the_level_hint_time() -> None:
+    easy = TurnPolicy(Level.EASY)  # hint after 60 s
+    easy.agent_state("listening", 0)
+    easy.board_changed(30)
+    assert not easy.stuck(70)  # quiet 70 s, but drew 40 s ago
+    assert easy.stuck(90)
+    hard = TurnPolicy(Level.HARD)  # no hints at this level
+    hard.agent_state("listening", 0)
+    assert not hard.stuck(10_000)

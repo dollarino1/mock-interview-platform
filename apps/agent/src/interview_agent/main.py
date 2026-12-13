@@ -15,16 +15,18 @@ import time
 from dotenv import load_dotenv
 from interview_core.content import ContentBank, load_content
 from interview_core.dispatch import AGENT_NAME, DispatchMetadata
+from interview_core.levels import level_policy
 from interview_core.llm import CallSite, client_for, load_llm_config
 from interview_core.messages import (
     AGENT_TOPIC,
     DATA_TOPIC,
+    AgentMessage,
     BoardUpdated,
     ChatMessage,
     parse_data_message,
 )
 from interview_core.observer import Priority, render_observer_prompt
-from interview_core.prompts import render_interviewer_prompt
+from interview_core.prompts import read_prompt, render_interviewer_prompt
 from livekit import rtc
 from livekit.agents import (
     NOT_GIVEN,
@@ -47,6 +49,7 @@ from interview_agent.observer_runner import ObserverRunner
 from interview_agent.phase_director import PhaseDirector
 from interview_agent.pipeline import build_interviewer_llm, build_stt, build_tts, missing_env
 from interview_agent.recorder import SessionRecorder, Stack
+from interview_agent.requirements import RevealedRequirements
 from interview_agent.settings import AgentSettings
 
 log = logging.getLogger("interview_agent")
@@ -55,6 +58,8 @@ FINISH_PAUSE_S = 1.0
 """Before the closing line, wait for the candidate to pause this long..."""
 FINISH_GRACE_S = 20.0
 """...but no longer than this: the session must end."""
+HINT = read_prompt("hint.md").strip()
+"""Owed when the candidate is stuck (levels.yaml hint_after_s)."""
 
 
 def prewarm(proc: JobProcess) -> None:
@@ -93,6 +98,9 @@ async def entrypoint(ctx: JobContext) -> None:
     queue = ObservationQueue()
     policy = TurnPolicy(problem.level)
     phases = PhaseDirector(problem.level, problem.duration_min, start=time.monotonic())
+    requirements = RevealedRequirements(
+        problem.requirements_hidden, level_policy(problem.level).reveal_requirements
+    )
     observer = ObserverRunner(
         client=observer_client,
         site=observer_site,
@@ -150,6 +158,7 @@ async def entrypoint(ctx: JobContext) -> None:
         queue=queue,
         policy=policy,
         phases=phases,
+        requirements=requirements,
         recorder=recorder,
     )
     background: set[asyncio.Task[None]] = set()
@@ -161,21 +170,24 @@ async def entrypoint(ctx: JobContext) -> None:
 
     ctx.room.register_text_stream_handler(DATA_TOPIC, on_data)
 
-    async def publish_phase() -> None:
-        """Tell the browser the phase and the clock (timer badge, phase label)."""
-        status = phases.status(time.monotonic())
+    async def publish(msg: AgentMessage) -> None:
+        """Send one agent -> browser message (timer badge, Requirements tab)."""
         try:
             # Tiny JSON: compression buys nothing and needs a newer browser client to decode.
             await ctx.room.local_participant.send_text(
-                status.model_dump_json(), topic=AGENT_TOPIC, compress=False
+                msg.model_dump_json(), topic=AGENT_TOPIC, compress=False
             )
         except Exception:
-            # The timer is a display: a failed send must never break the interview.
-            log.warning("could not publish phase status", exc_info=True)
+            # Display only: a failed send must never break the interview.
+            log.warning("could not publish %s", msg.type, exc_info=True)
+
+    async def publish_all() -> None:
+        await publish(phases.status(time.monotonic()))
+        await publish(requirements.status())
 
     def on_participant_connected(_: rtc.RemoteParticipant) -> None:
-        # A reloaded browser has lost the clock: resend it, like the board is resent to the agent.
-        task = asyncio.create_task(publish_phase())
+        # A reloaded browser has lost its state: resend it, like the board is resent to the agent.
+        task = asyncio.create_task(publish_all())
         background.add(task)
         task.add_done_callback(background.discard)
 
@@ -204,7 +216,10 @@ async def entrypoint(ctx: JobContext) -> None:
         then replies Kai owes (catch-up after drawing, a forced transition), then a high-priority
         observation. Owed replies and observations wait until the candidate stops talking and
         drawing."""
-        shown = (phases.controller.phase, phases.controller.finished)  # sent after session start
+        # Both were sent after session start; changes come from tick() or from Kai's tools, so
+        # compare each half second instead of threading callbacks through the tools.
+        shown = (phases.controller.phase, phases.controller.finished)
+        shown_requirements = requirements.count
         while True:
             await asyncio.sleep(0.5)
             now = time.monotonic()
@@ -214,11 +229,15 @@ async def entrypoint(ctx: JobContext) -> None:
                     await kai.add_context(directive.context)
                 if directive.owe is not None:
                     policy.owe(directive.owe)
-            # Phase changes come from tick() or from Kai's phase_done tool: compare, don't track.
             current = (phases.controller.phase, phases.controller.finished)
             if current != shown:
                 shown = current
-                await publish_phase()
+                await publish(phases.status(now))
+            if requirements.count != shown_requirements:
+                shown_requirements = requirements.count
+                await publish(requirements.status())
+            if policy.stuck(now):
+                policy.owe(HINT)  # an owed reply: duplicates collapse, said at the next pause
             if directive is not None and (directive.finish is not None or directive.end):
                 await end_interview(directive.finish)
                 return
@@ -268,7 +287,7 @@ async def entrypoint(ctx: JobContext) -> None:
         room=ctx.room,
         record=False,
     )
-    await publish_phase()
+    await publish_all()
     session.generate_reply(instructions="Open the interview as described under Opening.")
 
 

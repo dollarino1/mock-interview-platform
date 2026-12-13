@@ -8,18 +8,26 @@
   reply. They stay in the history, and Kai catches up once the candidate pauses.
 - Phases: Kai calls the phase_done tool when a phase's goal is met; the phase director decides
   and answers with the next [Phase] message (phase_director.py).
+- Requirements: Kai calls requirement_revealed when it tells the candidate a hidden requirement,
+  so it shows in their Requirements tab (requirements.py).
 """
 
 import time
 
-from interview_core.phases import Phase
 from interview_core.prompts import read_prompt
+from interview_core.tools import (
+    PHASE_DONE,
+    REQUIREMENT_REVEALED,
+    PhaseDoneArgs,
+    RequirementRevealedArgs,
+)
 from livekit.agents import Agent, StopResponse, function_tool, llm
 
 from interview_agent.board import BoardTracker
 from interview_agent.observations import ObservationQueue, TurnPolicy, addressed_to_kai
 from interview_agent.phase_director import PhaseDirector
 from interview_agent.recorder import SessionRecorder
+from interview_agent.requirements import RevealedRequirements
 
 CATCH_UP = read_prompt("catch_up.md").strip()
 """Instructions for the one reply Kai owes after holding back during drawing."""
@@ -43,6 +51,7 @@ class Interviewer(Agent):
         queue: ObservationQueue,
         policy: TurnPolicy,
         phases: PhaseDirector,
+        requirements: RevealedRequirements,
         recorder: SessionRecorder,
     ) -> None:
         opening = llm.ChatContext.empty()
@@ -52,16 +61,19 @@ class Interviewer(Agent):
         self._queue = queue
         self._policy = policy
         self._phases = phases
+        self._requirements = requirements
         self._recorder = recorder
 
-    @function_tool()
-    async def phase_done(self, phase: Phase) -> str:
-        """Call when the goal of the current interview phase has been met, before you speak.
+    # Schemas come from interview_core.tools, shared with the offline bake-off.
+    @function_tool(raw_schema=PHASE_DONE.raw_schema())
+    async def phase_done(self, raw_arguments: dict[str, object]) -> str:
+        args = PhaseDoneArgs.model_validate(raw_arguments)
+        return self._phases.phase_done(args.phase, time.monotonic())
 
-        Args:
-            phase: The phase whose goal is met (the current phase from the latest [Phase] message).
-        """
-        return self._phases.phase_done(phase, time.monotonic())
+    @function_tool(raw_schema=REQUIREMENT_REVEALED.raw_schema())
+    async def requirement_revealed(self, raw_arguments: dict[str, object]) -> str:
+        args = RequirementRevealedArgs.model_validate(raw_arguments)
+        return self._requirements.reveal(args.number)  # the browser is updated by steer()
 
     async def add_context(self, text: str) -> None:
         """Append a system message ([Phase], [Board]) to the kept history, never the prompt."""

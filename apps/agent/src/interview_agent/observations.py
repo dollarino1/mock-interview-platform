@@ -23,10 +23,10 @@ import re
 import uuid
 from dataclasses import dataclass, field
 
+from interview_core.levels import level_policy
 from interview_core.observer import Observation, Priority
 from interview_core.problem import Level
 
-PROACTIVE_SILENCE_S: dict[Level, float] = {Level.EASY: 8.0, Level.MEDIUM: 6.0, Level.HARD: 5.0}
 PROACTIVE_GAP_S = 120.0
 BOARD_IDLE_S = 20.0
 """Speaking up unprompted also needs the board untouched this long: a candidate who is drawing
@@ -100,7 +100,9 @@ class TurnPolicy:
     """Tracks who is talking, and when the conversation last went quiet."""
 
     def __init__(self, level: Level) -> None:
-        self.silence_s = PROACTIVE_SILENCE_S[level]
+        policy = level_policy(level)  # prompts/levels.yaml
+        self.silence_s = policy.proactive_silence_s
+        self.hint_after_s = policy.hint_after_s
         self._user_speaking = False
         self._agent_busy = True  # Kai opens the interview; nothing proactive before that
         self._quiet_since: float | None = None
@@ -148,6 +150,14 @@ class TurnPolicy:
         """Instructions for the one reply that settles everything owed."""
         owed, self._owed = self._owed, []
         return "\n".join(owed)
+
+    def stuck(self, now: float) -> bool:
+        """Silent and not drawing for the level's hint time (never at levels without hints)."""
+        return (
+            self.hint_after_s is not None
+            and self.quiet_for(now) >= self.hint_after_s
+            and now - self._last_board_change >= self.hint_after_s
+        )
 
     def proactive_due(self, now: float) -> bool:
         return (
