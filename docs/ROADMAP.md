@@ -28,8 +28,9 @@ Carried into Phase 1:
       agent → `POST /api/internal/sessions/{id}/records`; report: `python -m interview_api.reports`
 - [x] Stack switchable via env (`STT_PROVIDER`, `TTS_PROVIDER`); Kokoro in compose (`--profile tts`)
 - [x] Text bake-off harness: `interview_core.scripts.bakeoff_llm` over `evals/conversations.yaml`
-- [ ] **Needs `GROQ_API_KEY`**: first live call, then run the bake-off:
-  - LLM: gpt-oss-120b vs gpt-oss-20b on Groq (+ one on Cerebras/Together)
+- [x] Text LLM bake-off on Groq: gpt-oss-120b chosen, 20b rejected (results in `docs/TECH_STACK.md`, D9)
+- [ ] First live call, then the rest of the bake-off:
+  - LLM: one gpt-oss-120b run on Cerebras/Together
   - STT: Whisper on Groq vs Deepgram streaming (needs `DEEPGRAM_API_KEY`)
   - TTS: Kokoro (self-hosted) vs Cartesia (needs `CARTESIA_API_KEY`)
 - [ ] Record results + decisions D8/D9 in `docs/TECH_STACK.md`
@@ -46,8 +47,8 @@ session / subjective quality that settles D8 and the interviewer model.
       proactive after level-dependent silence, ≤ 1 per 60 s); `[Board]` deltas in Kai's history
 - [x] Persist transcript, board revisions (graph + layout) and observations via `POST /api/internal/sessions/{id}/records`
 - [x] Typed replies (`chat.message`) from the call screen
-- [ ] **Needs `GROQ_API_KEY`**: run `eval_observer --runs 5` (5 scenarios in `evals/board_scenarios.yaml`) and a
-      live session; tune `observer.system.md` until it passes
+- [x] `eval_observer --runs 5`: 5/5 scenarios pass (2026-12-13) after telling the observer to judge only the latest change
+- [ ] Live session with the whiteboard (needs a person at the mic)
 
 Known gaps: typed replies don't appear in the captions. A queued observation isn't retracted if the candidate fixes the issue before Kai raises it; it
 expires after 2 min or is replaced by a newer one.

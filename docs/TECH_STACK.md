@@ -72,13 +72,13 @@ considering for scoring if no open model reaches the eval bar there.
 |---|---|---|
 | D1 | Agent joins the LiveKit room; board updates over LiveKit text streams (topic `kai.data`) | Accepted (Phase 2) |
 | D2 | Whiteboard is React Flow; the LLM sees typed graph state (no screenshots) | Accepted (from mock) |
-| D3 | Observer is a separate async LLM call feeding a queue; the interviewer decides when to speak | Proposed |
+| D3 | Observer is a separate async LLM call feeding a queue; the interviewer decides when to speak | **Accepted** (Phase 2 eval 5/5, 2026-12-13) |
 | D4 | Problems and rubrics are versioned YAML in-repo | Proposed |
 | D5 | Python on all servers (FastAPI API + agent), shared `packages/core` | **Accepted** |
 | D6 | Frontend: Vite + React + TS, static build; Node only at build time | **Accepted** |
 | D7 | LLMs: open-weight models via cheap OpenAI-compatible providers; model per call site picked by eval | **Accepted** (models TBD in Phase 1–2) |
 | D8 | STT/TTS: open (Groq Whisper, Kokoro) vs commercial (Deepgram, Cartesia) | Open, decided by the Phase 1 test |
-| D9 | Starting models: `openai/gpt-oss-120b` on Groq (interviewer, observer), `deepseek-v4-pro` (scoring) | **Provisional** (2026-12-07), pending the bake-off |
+| D9 | Starting models: `openai/gpt-oss-120b` on Groq (interviewer, observer), `deepseek-v4-pro` (scoring) | Interviewer + observer **confirmed by text evals** (2026-12-13); voice p50 still to measure |
 
 **D9 notes (2026-12-07).** The Phase 0 placeholders were stale. Groq now lists
 `llama-3.3-70b-versatile` without a public price, and DeepSeek has retired `deepseek-reasoner`. gpt-oss-120b
@@ -86,3 +86,16 @@ is $0.33 / $0.71 per 1M tokens on Groq; gpt-oss-20b ($0.17 / $0.36) is the cheap
 reasoning models: the interviewer runs at `reasoning_effort: low`, because hidden reasoning tokens are dead air
 before the first spoken word. The bake-off measures time to first *content* token, not first token.
 DeepSeek prices are logged at the peak rate (off-peak is half), so session cost is an upper bound.
+
+**D9 results (2026-12-13), Groq free tier.** Text bake-off over `evals/conversations.yaml`
+(`reasoning_effort: low`, rate-limit waits excluded from latency):
+
+| model | turns ok | errors | first content token p50 / p90 | words/reply | cost |
+|---|---|---|---|---|---|
+| gpt-oss-120b | 23 | 0 | 309 / 650 ms | 34 | $0.0098 |
+| gpt-oss-20b | 14 | 2 | 427 / 736 ms | 25 | $0.0031 |
+
+gpt-oss-20b is rejected for the interviewer: it sometimes calls a tool that was never offered (Groq returns
+"Tool choice is none, but model called a tool"), which kills the turn, and it was not faster. The observer on
+gpt-oss-120b passes all 5 board scenarios in 5/5 runs for about $0.013 per eval run. The free tier's 8k
+tokens/min is too low for a live session (one bake-off hit 21 rate-limit waits), so production needs a paid tier.

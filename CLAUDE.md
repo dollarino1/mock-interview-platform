@@ -28,6 +28,8 @@ Python workspace is managed with **uv** (one lockfile, `packages/core` as a work
 - Providers are OpenAI-compatible (Groq, DeepSeek, …). Model per call site lives in config
   (`packages/core`), never hard-coded at call sites. Decisions in `docs/TECH_STACK.md`.
 - Every structured output is validated with Pydantic. On validation failure retry once with the error, then fail loudly.
+  Exception: background calls that must never disturb the live call (the Board Observer) log a warning and
+  skip that revision instead of raising.
 - Prompts are files in `packages/core/src/interview_core/prompts/` (rendered by `prompts.py` with `string.Template`), not inline strings.
 - Every call-site model needs a list price in `llm_config.yaml` (config validation enforces it): cost per session is logged from day one.
 - Board updates are appended to the conversation, never edited into the system prompt (keeps provider prompt caching effective).
