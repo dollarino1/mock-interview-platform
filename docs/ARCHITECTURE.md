@@ -38,6 +38,9 @@ Turn-taking is the hardest part of a voice product to build yourself, so we take
   monotonically increasing `rev`, plus node positions (`layout`, for replay only) as a LiveKit **text stream**
   on topic `kai.data` (chunked, so board size isn't capped by the ~15 KB data-packet limit). Resent when the
   agent (re)joins. Typed replies (`chat.message`) use the same topic.
+- The agent talks back on topic `kai.events`: `phase.updated` (phase, step, phase and session time remaining,
+  finished) on every phase change, at the end, and when the browser (re)joins. Times are durations, not timestamps,
+  so the browser counts down locally without clock sync. Drives the timer badge.
 - Message/graph TS types are generated from `packages/core` JSON Schema.
 
 ### apps/agent (Python, LiveKit Agents)

@@ -70,7 +70,7 @@ fails, try a bigger open model for the observer only.
 - [x] Phases wired into Kai: `phase_done` tool, `[Phase]` messages, owed transitions, goodbye + shutdown
 - [ ] **Before merge**: teach `bakeoff_llm` the `phase_done` tool (the interviewer prompt now asks for it), then run
       the interviewer eval; needs Groq tokens
-- [ ] Timer UI (countdown + current phase) + Requirements tab
+- [x] Timer UI (countdown + current phase, `phase.updated` on topic `kai.events`) + Requirements tab (scale rows)
 - [ ] Level policies; problem bank: 3 problems per level; hidden constraints revealed on ask
 
 **Exit:** full 35/45/60-minute sessions run start to wrap-up without manual intervention.

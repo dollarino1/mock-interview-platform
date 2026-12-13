@@ -18,7 +18,7 @@ Python workspace is managed with **uv** (one lockfile, `packages/core` as a work
 
 ## Contracts (single source of truth = Python)
 
-- **Design graph** and browser → agent messages (LiveKit text streams, topic `kai.data`): Pydantic models in `packages/core`. TS types in
+- **Design graph** and browser ↔ agent messages (LiveKit text streams: browser → agent on `kai.data`, agent → browser on `kai.events`): Pydantic models in `packages/core`. TS types in
   `apps/web/src/generated/` are **generated** from their JSON Schema. Never hand-edit them; regenerate.
   Messages carry a `v` field: add fields, don't rename.
 - **Problem / rubric YAML** (`content/`): validated against `packages/core` models at api and agent startup.
