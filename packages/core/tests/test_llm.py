@@ -28,10 +28,13 @@ def test_missing_api_key_is_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_client_uses_provider_base_url(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DEEPSEEK_API_KEY", "k")
-    client, cfg = client_for(load_llm_config(), CallSite.SCORING)
-    assert str(client.base_url).startswith("https://api.deepseek.com")
-    assert cfg.provider == "deepseek"
+    # Whatever provider the shipped config picks for scoring, the client points at its base URL.
+    config = load_llm_config()
+    provider = config.providers[config.call_sites[CallSite.SCORING].provider]
+    monkeypatch.setenv(provider.api_key_env, "k")
+    client, cfg = client_for(config, CallSite.SCORING)
+    assert str(client.base_url).rstrip("/") == provider.base_url.rstrip("/")
+    assert cfg.provider == config.call_sites[CallSite.SCORING].provider
     asyncio.run(client.close())
 
 
