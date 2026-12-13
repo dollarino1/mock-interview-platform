@@ -16,7 +16,10 @@ import { Board } from "./board/Board";
 import { DATA_TOPIC } from "./board/usePublishBoard";
 import type { ChatMessage, CreateSessionResponse, ProblemPublic } from "./generated/contracts";
 
-const CAPTION_LINES = 8;
+/** Within this distance of the bottom, the captions keep following new lines. */
+const PIN_SLACK_PX = 40;
+
+type Caption = { id: string; at: number; who: "kai" | "you"; text: string };
 
 type Status = { label: string; dot: string };
 
@@ -146,12 +149,29 @@ function PromptChip({ problem }: { problem: ProblemPublic }) {
 function KaiPanel() {
   const { state, audioTrack, agent } = useVoiceAssistant();
   const transcriptions = useTranscriptions();
+  const [typed, setTyped] = useState<Caption[]>([]);
   const status = statusOf(state);
 
-  const captionsEnd = useRef<HTMLDivElement>(null);
+  // Spoken captions and typed replies, oldest first. The whole session stays scrollable.
+  const captions: Caption[] = [
+    ...transcriptions.map(
+      (t): Caption => ({
+        id: t.streamInfo.id,
+        at: t.streamInfo.timestamp,
+        who: t.participantInfo.identity === agent?.identity ? "kai" : "you",
+        text: t.text,
+      }),
+    ),
+    ...typed,
+  ].sort((a, b) => a.at - b.at);
+
+  // Follow new lines only while the reader is at the bottom; don't yank them back mid-scroll.
+  const captionsBox = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true);
   useEffect(() => {
-    captionsEnd.current?.scrollIntoView({ block: "nearest" });
-  }, [transcriptions]);
+    const box = captionsBox.current;
+    if (box && pinned.current) box.scrollTop = box.scrollHeight;
+  }, [transcriptions, typed]);
 
   return (
     <aside className="flex w-80 shrink-0 flex-col border-l border-hairline bg-card" aria-label="Kai">
@@ -178,25 +198,31 @@ function KaiPanel() {
       />
 
       <div
+        ref={captionsBox}
+        onScroll={(e) => {
+          const box = e.currentTarget;
+          pinned.current = box.scrollHeight - box.scrollTop - box.clientHeight < PIN_SLACK_PX;
+        }}
         className="mx-5 mt-4 min-h-0 flex-1 space-y-2 overflow-y-auto rounded-sm bg-chat p-4 text-sm"
         aria-label="Captions"
       >
-        {transcriptions.length === 0 && <p className="text-ink-subtle">Captions appear here.</p>}
-        {transcriptions.slice(-CAPTION_LINES).map((t) => {
-          const isKai = t.participantInfo.identity === agent?.identity;
-          return (
-            <p key={t.streamInfo.id}>
-              <span className={`font-bold ${isKai ? "text-ink-accent" : "text-ink-eyebrow"}`}>
-                {isKai ? "Kai" : "You"}:
-              </span>{" "}
-              {t.text}
-            </p>
-          );
-        })}
-        <div ref={captionsEnd} />
+        {captions.length === 0 && <p className="text-ink-subtle">Captions appear here.</p>}
+        {captions.map((c) => (
+          <p key={c.id}>
+            <span className={`font-bold ${c.who === "kai" ? "text-ink-accent" : "text-ink-eyebrow"}`}>
+              {c.who === "kai" ? "Kai" : "You"}:
+            </span>{" "}
+            {c.text}
+          </p>
+        ))}
       </div>
 
-      <TypeInstead agentIdentity={agent?.identity} />
+      <TypeInstead
+        agentIdentity={agent?.identity}
+        onSent={(text) =>
+          setTyped((prev) => [...prev, { id: crypto.randomUUID(), at: Date.now(), who: "you", text }])
+        }
+      />
 
       <div className="flex items-center gap-3 border-t border-hairline px-5 py-4">
         <TrackToggle
@@ -212,7 +238,13 @@ function KaiPanel() {
 }
 
 /** Typed reply, for when speaking isn't an option. Sent as `chat.message` on the data topic. */
-function TypeInstead({ agentIdentity }: { agentIdentity: string | undefined }) {
+function TypeInstead({
+  agentIdentity,
+  onSent,
+}: {
+  agentIdentity: string | undefined;
+  onSent: (text: string) => void;
+}) {
   const room = useRoomContext();
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -229,6 +261,7 @@ function TypeInstead({ agentIdentity }: { agentIdentity: string | undefined }) {
       });
       setText("");
       setError(null);
+      onSent(msg.text);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
