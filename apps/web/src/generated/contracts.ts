@@ -13,6 +13,7 @@ export interface Contracts {
   create_session_response: CreateSessionResponse;
   data_message: BoardUpdated | ChatMessage;
   data_topic: "kai.data";
+  debrief_view: DebriefView;
   level: Level;
   problem: ProblemPublic;
 }
@@ -131,4 +132,89 @@ export interface ChatMessage {
   text: string;
   type: "chat.message";
   v: 1;
+}
+/**
+ * GET /api/sessions/{id}/debrief: everything the debrief page shows. Scores arrive once the
+ * scoring job is done; the session record (transcript, board, phases) is there from the start.
+ */
+export interface DebriefView {
+  boards: BoardRevision[];
+  debrief: Debrief | null;
+  dimensions: DimensionInfo[];
+  error: string | null;
+  overall: number | null;
+  phases: PhaseRecord[];
+  problem: ProblemPublic;
+  requirements: RequirementOutcome[];
+  status: "pending" | "running" | "done" | "failed" | "not_started";
+  strong_answer_includes: string[];
+  transcript: TranscriptSegment[];
+}
+export interface BoardRevision {
+  created_ms: number;
+  graph: DesignGraph;
+  layout?: {
+    [k: string]: Point;
+  };
+  rev: number;
+}
+export interface Debrief {
+  /**
+   * @maxItems 5
+   */
+  gaps?: string[];
+  /**
+   * @minItems 1
+   */
+  scores: [DimensionScore, ...DimensionScore[]];
+  /**
+   * @minItems 1
+   * @maxItems 5
+   */
+  strengths: [string, ...string[]];
+  summary: string;
+}
+export interface DimensionScore {
+  dimension: string;
+  /**
+   * @minItems 1
+   * @maxItems 4
+   */
+  evidence: [Evidence, ...Evidence[]];
+  rationale: string;
+  score: number;
+}
+export interface Evidence {
+  quote: string;
+  ref: number;
+  source: "transcript" | "board";
+}
+export interface DimensionInfo {
+  assesses: string;
+  id: string;
+}
+/**
+ * One step of the phase timeline: the session start, each phase change, and the end.
+ */
+export interface PhaseRecord {
+  at_ms: number;
+  event: "start" | "advance" | "finish";
+  phase: Phase;
+  reason: "start" | "time" | "signal" | "deadline";
+  seq: number;
+}
+/**
+ * A hidden requirement, and when the candidate learned it (None: it never came up).
+ */
+export interface RequirementOutcome {
+  number: number;
+  revealed_ms: number | null;
+  text: string;
+}
+export interface TranscriptSegment {
+  created_ms: number;
+  interrupted?: boolean;
+  seq: number;
+  speaker: "candidate" | "kai";
+  text: string;
 }

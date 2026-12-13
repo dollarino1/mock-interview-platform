@@ -1,5 +1,38 @@
 {
   "$defs": {
+    "BoardRevision": {
+      "additionalProperties": false,
+      "properties": {
+        "created_ms": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "graph": {
+          "$ref": "#/$defs/DesignGraph"
+        },
+        "layout": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Point"
+          },
+          "propertyNames": {
+            "maxLength": 64,
+            "minLength": 1
+          },
+          "type": "object"
+        },
+        "rev": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rev",
+        "graph",
+        "created_ms"
+      ],
+      "title": "BoardRevision",
+      "type": "object"
+    },
     "BoardUpdated": {
       "additionalProperties": false,
       "description": "Browser -> agent: the board changed (debounced). `rev` increases monotonically.",
@@ -197,6 +230,143 @@
       "title": "CreateSessionResponse",
       "type": "object"
     },
+    "Debrief": {
+      "properties": {
+        "gaps": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "scores": {
+          "items": {
+            "$ref": "#/$defs/DimensionScore"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "strengths": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "minItems": 1,
+          "type": "array"
+        },
+        "summary": {
+          "maxLength": 1200,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "summary",
+        "strengths",
+        "scores"
+      ],
+      "title": "Debrief",
+      "type": "object"
+    },
+    "DebriefView": {
+      "description": "GET /api/sessions/{id}/debrief: everything the debrief page shows. Scores arrive once the\nscoring job is done; the session record (transcript, board, phases) is there from the start.",
+      "properties": {
+        "boards": {
+          "items": {
+            "$ref": "#/$defs/BoardRevision"
+          },
+          "type": "array"
+        },
+        "debrief": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Debrief"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dimensions": {
+          "items": {
+            "$ref": "#/$defs/DimensionInfo"
+          },
+          "type": "array"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "overall": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "phases": {
+          "items": {
+            "$ref": "#/$defs/PhaseRecord"
+          },
+          "type": "array"
+        },
+        "problem": {
+          "$ref": "#/$defs/ProblemPublic"
+        },
+        "requirements": {
+          "items": {
+            "$ref": "#/$defs/RequirementOutcome"
+          },
+          "type": "array"
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "running",
+            "done",
+            "failed",
+            "not_started"
+          ],
+          "type": "string"
+        },
+        "strong_answer_includes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "transcript": {
+          "items": {
+            "$ref": "#/$defs/TranscriptSegment"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "status",
+        "error",
+        "problem",
+        "debrief",
+        "overall",
+        "dimensions",
+        "strong_answer_includes",
+        "requirements",
+        "transcript",
+        "boards",
+        "phases"
+      ],
+      "title": "DebriefView",
+      "type": "object"
+    },
     "DesignGraph": {
       "additionalProperties": false,
       "properties": {
@@ -228,6 +398,82 @@
         "notes"
       ],
       "title": "DesignGraph",
+      "type": "object"
+    },
+    "DimensionInfo": {
+      "properties": {
+        "assesses": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "assesses"
+      ],
+      "title": "DimensionInfo",
+      "type": "object"
+    },
+    "DimensionScore": {
+      "properties": {
+        "dimension": {
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "type": "array"
+        },
+        "rationale": {
+          "maxLength": 800,
+          "minLength": 1,
+          "type": "string"
+        },
+        "score": {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "dimension",
+        "score",
+        "rationale",
+        "evidence"
+      ],
+      "title": "DimensionScore",
+      "type": "object"
+    },
+    "Evidence": {
+      "properties": {
+        "quote": {
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string"
+        },
+        "ref": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "source": {
+          "enum": [
+            "transcript",
+            "board"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "ref",
+        "quote"
+      ],
+      "title": "Evidence",
       "type": "object"
     },
     "Level": {
@@ -271,6 +517,49 @@
       ],
       "title": "Phase",
       "type": "string"
+    },
+    "PhaseRecord": {
+      "additionalProperties": false,
+      "description": "One step of the phase timeline: the session start, each phase change, and the end.",
+      "properties": {
+        "at_ms": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "event": {
+          "enum": [
+            "start",
+            "advance",
+            "finish"
+          ],
+          "type": "string"
+        },
+        "phase": {
+          "$ref": "#/$defs/Phase"
+        },
+        "reason": {
+          "enum": [
+            "start",
+            "time",
+            "signal",
+            "deadline"
+          ],
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seq",
+        "phase",
+        "event",
+        "reason",
+        "at_ms"
+      ],
+      "title": "PhaseRecord",
+      "type": "object"
     },
     "PhaseUpdated": {
       "additionalProperties": false,
@@ -384,6 +673,34 @@
       "title": "ProblemPublic",
       "type": "object"
     },
+    "RequirementOutcome": {
+      "description": "A hidden requirement, and when the candidate learned it (None: it never came up).",
+      "properties": {
+        "number": {
+          "type": "integer"
+        },
+        "revealed_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "text",
+        "revealed_ms"
+      ],
+      "title": "RequirementOutcome",
+      "type": "object"
+    },
     "RequirementsUpdated": {
       "additionalProperties": false,
       "description": "Agent -> browser: the hidden requirements the candidate has learned so far, in reveal order.\nThe full list every time (idempotent, safe to resend when the browser rejoins).",
@@ -412,6 +729,41 @@
         "revealed"
       ],
       "title": "RequirementsUpdated",
+      "type": "object"
+    },
+    "TranscriptSegment": {
+      "additionalProperties": false,
+      "properties": {
+        "created_ms": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "interrupted": {
+          "default": false,
+          "type": "boolean"
+        },
+        "seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "speaker": {
+          "enum": [
+            "candidate",
+            "kai"
+          ],
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "seq",
+        "speaker",
+        "text",
+        "created_ms"
+      ],
+      "title": "TranscriptSegment",
       "type": "object"
     }
   },
@@ -465,6 +817,9 @@
       "const": "kai.data",
       "type": "string"
     },
+    "debrief_view": {
+      "$ref": "#/$defs/DebriefView"
+    },
     "level": {
       "$ref": "#/$defs/Level"
     },
@@ -480,7 +835,8 @@
     "problem",
     "level",
     "create_session_request",
-    "create_session_response"
+    "create_session_response",
+    "debrief_view"
   ],
   "title": "Contracts",
   "type": "object"
