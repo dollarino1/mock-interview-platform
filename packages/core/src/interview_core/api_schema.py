@@ -72,9 +72,12 @@ class UserPublic(BaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     id: uuid.UUID
-    email: str
+    email: str | None
+    """None for guests."""
     name: str
     avatar_url: str | None
+    is_guest: bool
+    """Started an interview without signing in; signing in keeps their interviews."""
 
 
 class AuthConfig(BaseModel):

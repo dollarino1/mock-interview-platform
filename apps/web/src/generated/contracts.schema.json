@@ -899,11 +899,21 @@
           ]
         },
         "email": {
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "id": {
           "format": "uuid",
           "type": "string"
+        },
+        "is_guest": {
+          "type": "boolean"
         },
         "name": {
           "type": "string"
@@ -913,7 +923,8 @@
         "id",
         "email",
         "name",
-        "avatar_url"
+        "avatar_url",
+        "is_guest"
       ],
       "title": "UserPublic",
       "type": "object"

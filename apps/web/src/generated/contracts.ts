@@ -260,7 +260,8 @@ export interface Usage {
  */
 export interface UserPublic {
   avatar_url: string | null;
-  email: string;
+  email: string | null;
   id: string;
+  is_guest: boolean;
   name: string;
 }
