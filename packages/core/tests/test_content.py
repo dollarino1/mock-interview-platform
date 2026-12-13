@@ -81,3 +81,18 @@ def test_unknown_field_rejected(tmp_path: Path) -> None:
 def test_empty_dir_is_an_error(tmp_path: Path) -> None:
     with pytest.raises(ContentError, match="no problems found"):
         load_content(tmp_path)
+
+
+def test_problem_bank_has_three_problems_per_level(repo_content_dir: Path) -> None:
+    bank = load_content(repo_content_dir)
+    for level in Level:
+        assert len(bank.by_level(level)) >= 3, f"{level}: {[p.id for p in bank.by_level(level)]}"
+
+
+def test_scale_is_given_up_front_only_where_the_level_says_so(repo_content_dir: Path) -> None:
+    from interview_core.levels import level_policy
+
+    for p in load_content(repo_content_dir).problems.values():
+        upfront = level_policy(p.level).reveal_requirements == "upfront"
+        assert bool(p.scale) == upfront, p.id
+        assert p.requirements_hidden, p.id  # every level has something to ask about

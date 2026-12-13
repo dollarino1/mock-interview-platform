@@ -1,0 +1,23 @@
+id: rate-limiter
+level: easy
+title: API Rate Limiter
+duration_min: 35
+prompt: >
+  Design a rate limiter that protects a public API by capping how many requests each client can make.
+scale:            # easy: given up front
+  api_requests_per_second: 500K
+  clients: 10M
+  api_servers: 200
+requirements_hidden:
+  - Limits differ per plan (free 100 per minute, paid 10K per minute)
+  - The limiter may add at most 5 ms to a request
+  - If the limiter is down, requests are let through (fail open)
+expected_components: [api_gateway, rate_limiter, counter_store, rules_config]
+deep_dive_topics:
+  - Algorithm choice - token bucket vs fixed window vs sliding window
+  - Counting one client's requests across 200 servers
+strong_answer_includes:
+  - A justified algorithm choice (token bucket or sliding-window counter)
+  - Atomic counters with expiry in a shared store, rules cached locally on each server
+  - HTTP 429 with a Retry-After header
+rubric: system-design

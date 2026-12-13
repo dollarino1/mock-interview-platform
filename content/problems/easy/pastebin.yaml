@@ -1,0 +1,23 @@
+id: pastebin
+level: easy
+title: Pastebin
+duration_min: 35
+prompt: >
+  Design a service where users paste a block of text and get a short link that others can open to read it.
+scale:            # easy: given up front
+  new_pastes_per_day: 10M
+  read_write_ratio: "10:1"
+  max_paste_size: 1 MB
+  retention_years: 1
+requirements_hidden:
+  - Pastes are public or unlisted (readable only with the link)
+  - Pastes expire after a time the user picks (default one month)
+  - Read latency p99 < 100 ms
+expected_components: [load_balancer, service, metadata_db, blob_store, cache, cleanup_job]
+deep_dive_topics:
+  - Where paste content lives (object storage vs the database) and why
+  - Expiry and cleanup at scale
+strong_answer_includes:
+  - Metadata in a database, content in object storage; cache or CDN for hot pastes
+  - Expiry checked on read plus a background cleanup job
+rubric: system-design

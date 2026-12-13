@@ -1,0 +1,21 @@
+id: chat-messaging
+level: medium
+title: Chat Messaging
+duration_min: 45
+prompt: >
+  Design a chat app for one-to-one and small group conversations, delivered in real time across a user's devices.
+scale: {}         # medium: candidate must ask
+requirements_hidden:
+  - 100M DAU, about 40 messages per user per day, groups of up to 100 people
+  - Messages arrive in order within a conversation, within 1 s when the recipient is online
+  - Offline users get every message when they reconnect, on each of their devices
+expected_components: [load_balancer, websocket_gateway, chat_service, message_store, session_registry, queue, push_notifications]
+deep_dive_topics:
+  - Persistent connections and routing a message to the recipient's connection
+  - Ordering within a conversation and message IDs
+  - Group fan-out and offline sync across devices
+strong_answer_includes:
+  - WebSocket gateways plus a registry mapping each user to the gateway holding their connection
+  - Per-conversation sequence numbers, store before deliver, client acknowledgements
+  - A sync cursor per device for catching up after being offline
+rubric: system-design

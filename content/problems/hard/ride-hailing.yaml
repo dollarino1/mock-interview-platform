@@ -1,0 +1,21 @@
+id: ride-hailing
+level: hard
+title: Ride-Hailing Dispatch
+duration_min: 60
+prompt: >
+  Design the system that matches riders with nearby drivers for a ride-hailing app.
+scale: {}         # hard: vague; candidate drives estimation
+requirements_hidden:
+  - 5M drivers online at peak, each sending a location every 4 s
+  - Match a rider within 5 s, and never assign one driver to two riders
+  - Keep working if one datacenter fails
+expected_components: [api_gateway, location_service, geo_index, matching_service, trip_service, queue, trip_db]
+deep_dive_topics:
+  - Indexing moving drivers (geohash, quadtree or H3) at over a million updates per second
+  - Preventing double assignment under concurrent matches
+  - Sharding by region, hot spots and datacenter failover
+strong_answer_includes:
+  - An in-memory geo index sharded by area; location pings not written to the main database each time
+  - Atomic driver reservation with a lease that expires
+  - Explicit handling of hot spots like airports and big events
+rubric: system-design

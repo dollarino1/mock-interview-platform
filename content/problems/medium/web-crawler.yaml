@@ -1,0 +1,21 @@
+id: web-crawler
+level: medium
+title: Web Crawler
+duration_min: 45
+prompt: >
+  Design a web crawler that collects pages from the public web to feed a search engine's index.
+scale: {}         # medium: candidate must ask
+requirements_hidden:
+  - 1B pages per month, each refreshed at least monthly
+  - Be polite - at most one request per second per site, and respect robots.txt
+  - Skip duplicates (the same content under different URLs)
+expected_components: [url_frontier, fetchers, dns_cache, parser, content_store, seen_url_store, queue]
+deep_dive_topics:
+  - URL frontier - priorities and per-site politeness
+  - Detecting duplicate URLs and duplicate content
+  - Failures, crawler traps and recrawl scheduling
+strong_answer_includes:
+  - A frontier with priority queues feeding per-host queues
+  - URL normalisation, a seen-URL set (e.g. a Bloom filter) and content fingerprints
+  - A throughput estimate (about 400 pages per second) that sizes the fetcher fleet
+rubric: system-design

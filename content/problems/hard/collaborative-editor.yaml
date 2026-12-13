@@ -1,0 +1,21 @@
+id: collaborative-editor
+level: hard
+title: Collaborative Document Editor
+duration_min: 60
+prompt: >
+  Design a document editor where several people edit the same document at once and see each other's changes live.
+scale: {}         # hard: vague; candidate drives estimation
+requirements_hidden:
+  - Up to 50 people editing one document at the same time
+  - Edits show up for everyone else within 200 ms
+  - Editing works offline and merges on reconnect; full version history is kept
+expected_components: [websocket_gateway, collaboration_service, operation_log, document_store, snapshot_job, presence_service]
+deep_dive_topics:
+  - Resolving concurrent edits - operational transformation vs CRDTs
+  - Getting all editors of one document to the same server, and failover
+  - Operation log, snapshots and version history
+strong_answer_includes:
+  - OT with one sequencer per document, or a CRDT, with the trade-off explained
+  - An append-only operation log plus periodic snapshots
+  - Per-document server affinity with a handoff when that server fails
+rubric: system-design
