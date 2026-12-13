@@ -260,6 +260,69 @@
       "title": "Note",
       "type": "object"
     },
+    "Phase": {
+      "enum": [
+        "intro",
+        "requirements",
+        "estimation",
+        "high_level",
+        "deep_dive",
+        "wrap_up"
+      ],
+      "title": "Phase",
+      "type": "string"
+    },
+    "PhaseUpdated": {
+      "additionalProperties": false,
+      "description": "Agent -> browser: the interview phase and the clock. Sent on every phase change, at the end,\nand when the browser (re)joins.\n\nTimes are durations, not timestamps, so browser and agent clocks needn't agree: the browser\ncounts down from when it receives the message, and each update corrects any drift.",
+      "properties": {
+        "finished": {
+          "default": false,
+          "type": "boolean"
+        },
+        "phase": {
+          "$ref": "#/$defs/Phase"
+        },
+        "phase_remaining_s": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "session_remaining_s": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "step": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "steps": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "type": {
+          "const": "phase.updated",
+          "default": "phase.updated",
+          "type": "string"
+        },
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "v",
+        "type",
+        "phase",
+        "step",
+        "steps",
+        "phase_remaining_s",
+        "session_remaining_s",
+        "finished"
+      ],
+      "title": "PhaseUpdated",
+      "type": "object"
+    },
     "Point": {
       "additionalProperties": false,
       "properties": {
@@ -324,6 +387,13 @@
   },
   "description": "Wrapper so json-schema-to-typescript emits one file with every contract type.",
   "properties": {
+    "agent_message": {
+      "$ref": "#/$defs/PhaseUpdated"
+    },
+    "agent_topic": {
+      "const": "kai.events",
+      "type": "string"
+    },
     "create_session_request": {
       "$ref": "#/$defs/CreateSessionRequest"
     },
@@ -361,6 +431,8 @@
   "required": [
     "data_message",
     "data_topic",
+    "agent_message",
+    "agent_topic",
     "problem",
     "level",
     "create_session_request",

@@ -2,7 +2,15 @@ import json
 from typing import get_args
 
 import pytest
-from interview_core.messages import DATA_TOPIC, BoardUpdated, ChatMessage, parse_data_message
+from interview_core.messages import (
+    AGENT_TOPIC,
+    DATA_TOPIC,
+    BoardUpdated,
+    ChatMessage,
+    PhaseUpdated,
+    parse_data_message,
+)
+from interview_core.phases import Phase
 from interview_core.scripts.export_schema import Contracts
 from pydantic import ValidationError
 
@@ -58,3 +66,26 @@ def test_rejects_invalid(payload: bytes) -> None:
 def test_exported_topic_matches() -> None:
     # The browser's DATA_TOPIC constant is typed from this literal (generated contracts.ts).
     assert get_args(Contracts.model_fields["data_topic"].annotation) == (DATA_TOPIC,)
+
+
+def test_exported_agent_topic_matches() -> None:
+    assert get_args(Contracts.model_fields["agent_topic"].annotation) == (AGENT_TOPIC,)
+    assert AGENT_TOPIC != DATA_TOPIC
+
+
+def test_phase_updated_round_trip() -> None:
+    msg = PhaseUpdated(
+        phase=Phase.ESTIMATION, step=3, steps=6, phase_remaining_s=42.5, session_remaining_s=1500
+    )
+    data = json.loads(msg.model_dump_json())
+    assert data == {
+        "v": 1,
+        "type": "phase.updated",
+        "phase": "estimation",
+        "step": 3,
+        "steps": 6,
+        "phase_remaining_s": 42.5,
+        "session_remaining_s": 1500,
+        "finished": False,
+    }
+    assert PhaseUpdated.model_validate(data) == msg

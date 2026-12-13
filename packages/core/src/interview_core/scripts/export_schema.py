@@ -11,7 +11,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, TypeAdapter
 
 from interview_core.api_schema import CreateSessionRequest, CreateSessionResponse
-from interview_core.messages import DataMessage
+from interview_core.messages import AgentMessage, DataMessage
 from interview_core.problem import Level, ProblemPublic
 
 
@@ -21,6 +21,9 @@ class Contracts(BaseModel):
     data_message: DataMessage
     data_topic: Literal["kai.data"]
     """= messages.DATA_TOPIC, exported as a literal type so the browser's constant is checked."""
+    agent_message: AgentMessage
+    agent_topic: Literal["kai.events"]
+    """= messages.AGENT_TOPIC, checked the same way."""
     problem: ProblemPublic
     level: Level
     create_session_request: CreateSessionRequest

@@ -1,17 +1,37 @@
 /* Generated from packages/core (Pydantic). Do not edit: npm run gen:types */
 
+export type Phase = "intro" | "requirements" | "estimation" | "high_level" | "deep_dive" | "wrap_up";
 export type Level = "easy" | "medium" | "hard";
 
 /**
  * Wrapper so json-schema-to-typescript emits one file with every contract type.
  */
 export interface Contracts {
+  agent_message: PhaseUpdated;
+  agent_topic: "kai.events";
   create_session_request: CreateSessionRequest;
   create_session_response: CreateSessionResponse;
   data_message: BoardUpdated | ChatMessage;
   data_topic: "kai.data";
   level: Level;
   problem: ProblemPublic;
+}
+/**
+ * Agent -> browser: the interview phase and the clock. Sent on every phase change, at the end,
+ * and when the browser (re)joins.
+ *
+ * Times are durations, not timestamps, so browser and agent clocks needn't agree: the browser
+ * counts down from when it receives the message, and each update corrects any drift.
+ */
+export interface PhaseUpdated {
+  finished: boolean;
+  phase: Phase;
+  phase_remaining_s: number;
+  session_remaining_s: number;
+  step: number;
+  steps: number;
+  type: "phase.updated";
+  v: 1;
 }
 export interface CreateSessionRequest {
   level: Level;
