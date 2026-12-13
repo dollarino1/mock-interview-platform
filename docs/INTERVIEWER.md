@@ -48,7 +48,7 @@ hard:
 
 ## Observing the board
 
-1. The web app publishes `board.updated {rev, graph}` after a 1.5 s debounce.
+1. The web app publishes `board.updated {rev, graph, layout}` after a 1.5 s debounce (LiveKit text stream, topic `kai.data`).
 2. The agent computes a **semantic diff** (added/removed/renamed components and edges, new notes) and ignores pure moves.
 3. **Observer call** (async, structured output):
    ```json
@@ -97,7 +97,7 @@ prompt receives level-specific anchors per dimension.
 
 - `interviewer.system.md`: persona, voice style rules, level policy slot, problem, hidden requirements. ✅ Phase 1
 - `levels.yaml`: per-level behaviour text injected as `$level_policy`. ✅ Phase 1 (simple prose; the structured policy above lands in Phase 3)
-- `observer.system.md`: what counts as notable, output schema.
+- `observer.system.md`: what counts as notable, output schema. ✅ Phase 2
 - `scoring.system.md`: rubric anchors per level, evidence requirement (every score cites transcript/board evidence).
 
 ## Guardrails

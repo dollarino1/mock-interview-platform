@@ -18,7 +18,7 @@ Python workspace is managed with **uv** (one lockfile, `packages/core` as a work
 
 ## Contracts (single source of truth = Python)
 
-- **Design graph** and data-channel messages: Pydantic models in `packages/core`. TS types in
+- **Design graph** and browser → agent messages (LiveKit text streams, topic `kai.data`): Pydantic models in `packages/core`. TS types in
   `apps/web/src/generated/` are **generated** from their JSON Schema. Never hand-edit them; regenerate.
   Messages carry a `v` field: add fields, don't rename.
 - **Problem / rubric YAML** (`content/`): validated against `packages/core` models at api and agent startup.
@@ -57,6 +57,7 @@ docker compose -f infra/docker-compose.yml --profile tts up -d   # Kokoro TTS :8
 uv run python -m interview_agent.main download-files       # once: VAD + turn-detector weights
 uv run python -m interview_api.reports                     # bake-off table: latency + cost per stack
 uv run --env-file .env python -m interview_core.scripts.bakeoff_llm --model groq:openai/gpt-oss-120b
+uv run --env-file .env python -m interview_core.scripts.eval_observer --runs 5   # Phase 2 exit check
 ```
 
 Ports avoid common clashes on the dev machine: Postgres on 5433, API on 8010.

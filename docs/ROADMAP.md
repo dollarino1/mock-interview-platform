@@ -25,7 +25,7 @@ Carried into Phase 1:
       call screen lazy-loaded
 - [x] Interviewer prompt from the dispatched problem (`prompts/interviewer.system.md` + `levels.yaml`); no board yet
 - [x] Per-turn latency (`turn_latencies`) + per-call cost (`llm_calls`, list prices in `llm_config.yaml`),
-      agent → `POST /api/internal/sessions/{id}/telemetry`; report: `python -m interview_api.reports`
+      agent → `POST /api/internal/sessions/{id}/records`; report: `python -m interview_api.reports`
 - [x] Stack switchable via env (`STT_PROVIDER`, `TTS_PROVIDER`); Kokoro in compose (`--profile tts`)
 - [x] Text bake-off harness: `interview_core.scripts.bakeoff_llm` over `evals/conversations.yaml`
 - [ ] **Needs `GROQ_API_KEY`**: first live call, then run the bake-off:
@@ -37,11 +37,20 @@ Carried into Phase 1:
 **Exit:** p50 voice-to-voice ≤ 1.5 s over 50 turns with the chosen stack; a table of latency / cost per
 session / subjective quality that settles D8 and the interviewer model.
 
-## Phase 2 — Whiteboard + observation (≈ 1.5 weeks)
-- [ ] React Flow board matching `docs/DESIGN.md`: typed nodes, tag chips, step edges, tool rail
-- [ ] Graph export + semantic diff (in `packages/core`, unit-tested on fixture boards)
-- [ ] `board.updated` over the data channel; Board Observer + observation queue + turn policy
-- [ ] Persist transcript + board revisions via the API
+## Phase 2 — Whiteboard + observation (≈ 1.5 weeks) — built, exit check pending keys
+- [x] React Flow board matching `docs/DESIGN.md`: typed nodes, tag bar, step edges with end dot, tool rail,
+      inspector (name / type / tags, edge labels, notes), collapsible problem chip; call screen in the mock's layout
+- [x] Graph export + semantic diff (`board_diff.py`, unit-tested); graph size caps + edge checks in the contract
+- [x] `board.updated` over LiveKit text streams (`kai.data`, no 15 KB packet cap), resent on agent (re)join;
+      Board Observer (coalescing, one retry on invalid JSON) + observation queue + turn policy (in-reply note,
+      proactive after level-dependent silence, ≤ 1 per 60 s); `[Board]` deltas in Kai's history
+- [x] Persist transcript, board revisions (graph + layout) and observations via `POST /api/internal/sessions/{id}/records`
+- [x] Typed replies (`chat.message`) from the call screen
+- [ ] **Needs `GROQ_API_KEY`**: run `eval_observer --runs 5` (5 scenarios in `evals/board_scenarios.yaml`) and a
+      live session; tune `observer.system.md` until it passes
+
+Known gaps: typed replies don't appear in the captions. A queued observation isn't retracted if the candidate fixes the issue before Kai raises it; it
+expires after 2 min or is replaced by a newer one.
 
 **Exit:** on 5 scripted scenarios (e.g. "add a cache with no invalidation"), Kai raises the issue within one
 turn or one silence window in ≥ 4/5 runs, and ignores pure layout moves. If the cheap observer model

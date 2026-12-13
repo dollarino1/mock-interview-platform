@@ -7,7 +7,7 @@
 ┌─────────────────────────┐   audio   ┌──────────────────────┐  audio   ┌──────────────────────────────┐
 │ Mic / speaker           │◄────────► │  Room per session    │◄───────► │ Silero VAD + turn detector   │
 │ React Flow whiteboard   │           │                      │          │ STT (Groq Whisper / Deepgram)│
-│  └ state ─► graph       │──data────►│  data channel        │──data───►│ Interviewer LLM (Groq)       │
+│  └ state ─► graph       │──text────►│  text streams        │──text───►│ Interviewer LLM (Groq)       │
 │ Transcript / captions   │◄──data────│  (board, captions,   │◄──data───│ TTS (Kokoro / Cartesia)      │
 └──────────┬──────────────┘           │   phase, timer)      │          │ Board Observer (async LLM)   │
            │ REST                     └──────────────────────┘          └──────────────┬───────────────┘
@@ -35,7 +35,9 @@ Turn-taking is the hardest part of a voice product to build yourself, so we take
 - Joins the room with `livekit-client` / `@livekit/components-react`, publishes the mic, plays the agent's audio.
 - **Board**: React Flow with typed custom nodes (DESIGN.md). Its node/edge state, with positions dropped,
   *is* the **design graph**. Debounced (~1.5 s after the last edit), it's published as `board.updated` with a
-  monotonically increasing `rev`.
+  monotonically increasing `rev`, plus node positions (`layout`, for replay only) as a LiveKit **text stream**
+  on topic `kai.data` (chunked, so board size isn't capped by the ~15 KB data-packet limit). Resent when the
+  agent (re)joins. Typed replies (`chat.message`) use the same topic.
 - Message/graph TS types are generated from `packages/core` JSON Schema.
 
 ### apps/agent (Python, LiveKit Agents)
@@ -43,14 +45,22 @@ Turn-taking is the hardest part of a voice product to build yourself, so we take
   sentence by sentence into TTS.
 - **Interviewer LLM**: fast open model (e.g. on Groq). Its context is a stable system prompt (persona + level policy +
   problem + hidden rubric) followed by the conversation, with board deltas appended as context on the next turn.
-- **Board Observer**: an async task that runs on each `board.updated`. It diffs the graph against the last observed
-  revision and asks the LLM (JSON, Pydantic-validated) for `{notable, observation, suggested_question, priority}`.
-  Notable observations go into an **observation queue**. They are never spoken directly.
-- **Turn policy**: a queued observation is raised either (a) inside the next normal reply, or (b) proactively,
-  if the user has been silent ≥ N s (level-dependent) and priority is high. It never interrupts the user.
+- **Board Observer** (`observer_runner.py`): runs off the audio path, one call at a time, always on the *latest*
+  board (a burst of edits costs one or two calls). It diffs the graph against the last observed revision; an empty
+  diff (pure moves) makes no call. The LLM returns JSON (`json_object` mode), validated by Pydantic with one retry
+  carrying the error, else skipped. Medium/high findings go into an **observation queue** (newest wins, expire after
+  2 min). They are never spoken directly.
+- **Board context for the interviewer** (`interviewer.py`): before each reply, a `[Board]` system message with the delta
+  (the whole board on the first look and every 5th update) is appended to the conversation and kept there; the
+  system prompt never changes.
+- **Turn policy** (`observations.py`): a queued observation is offered to Kai as a private `[Observer note]` for the
+  next reply only (not kept in history), or said proactively if it's high priority, nobody has spoken for N s
+  (easy 8, medium 6, hard 5) and the last proactive comment was ≥ 60 s ago. It never interrupts the user.
 - **Phase controller**: a deterministic state machine (`intro → requirements → estimation → high_level →
   deep_dive → wrap_up`) driven by the timer and by LLM-reported phase signals.
-- Streams transcript segments and board revisions to the API (batched, idempotent by `(session_id, seq)`).
+- `SessionRecorder` ships transcript segments, board revisions, observations, LLM calls and turn latencies to the
+  API every 5 s (`POST /api/internal/sessions/{id}/records`), idempotent by natural key; observations are upserted
+  so the "used" fields survive a resend.
 
 ### apps/api (FastAPI)
 - Owns Postgres (SQLAlchemy 2.0 async, Alembic).
@@ -61,10 +71,13 @@ Turn-taking is the hardest part of a voice product to build yourself, so we take
 - Serves `apps/web/dist` as static files (or put a CDN in front later).
 
 ### packages/core
-- Pydantic models: `DesignGraph`, data-channel messages (discriminated union on `type`), `Problem`, `Rubric`, `Debrief`.
+- Pydantic models: `DesignGraph` (size-capped, referentially checked), browser → agent messages (discriminated union
+  on `type`), `Problem`, `Rubric`, `Debrief`.
+- `board_diff.py`: semantic diff between graphs and their text renderings for prompts.
+- `observer.py`: the observer's output model, prompt rendering and the validated call with one retry.
 - `llm_config.yaml` + a small factory that returns an OpenAI-compatible client for a call site.
 - `prompts/` (inside the package, loaded via `importlib.resources`): `interviewer.system.md`, `levels.yaml`; later `observer.system.md`, `scoring.system.md`.
-- `telemetry.py`: agent → API records (`LLMCall`, `TurnLatency`), posted to `POST /api/internal/sessions/{id}/telemetry` (Bearer `AGENT_API_TOKEN`).
+- `records.py`: agent → API records (`SessionRecords`), posted to `POST /api/internal/sessions/{id}/records` (Bearer `AGENT_API_TOKEN`).
 - `scripts/export_schema.py`: exports JSON Schema → `apps/web/src/generated/` (via `npm run gen:types`).
 - `scripts/bakeoff_llm.py`: replays `evals/conversations.yaml` against candidate interviewer models.
 
@@ -108,9 +121,10 @@ Observer and scoring calls are off the critical path.
 ```
 users(id, email, created_at)
 sessions(id, user_id, problem_id, level, status, started_at, ended_at, livekit_room)
-transcript_segments(session_id, seq, speaker, text, started_ms, ended_ms)      PK(session_id, seq)
-board_revisions(session_id, rev, graph jsonb, scene jsonb, created_ms)          PK(session_id, rev)
-observations(session_id, id, rev, text, priority, spoken_at)
+transcript_segments(session_id, seq, speaker, text, interrupted, created_ms)    PK(session_id, seq)
+board_revisions(session_id, rev, graph jsonb, layout jsonb, created_ms)         PK(session_id, rev)
+observations(session_id, id, rev, priority, observation, suggested_question,
+             rubric_dimension, created_ms, used_ms, used_how)                   PK(session_id, id)
 llm_calls(session_id, request_id, call_site, provider, model, input_tokens, cached_input_tokens,
           output_tokens, ttft_ms, duration_ms, cancelled, cost_usd)               PK(session_id, request_id)
 turn_latencies(session_id, seq, end_of_turn_ms, transcription_ms, llm_ttft_ms, tts_ttfb_ms,
@@ -118,7 +132,7 @@ turn_latencies(session_id, seq, end_of_turn_ms, transcription_ms, llm_ttft_ms, t
 debriefs(session_id, scores jsonb, summary jsonb, model, created_at)
 ```
 
-`scene` (React Flow state incl. positions) is kept for replay. `graph` is what the models saw.
+`layout` (node positions) is kept for replay. `graph` is what the models saw.
 `llm_calls` makes cost per session and per call site visible from day one.
 
 ## Failure modes to design for

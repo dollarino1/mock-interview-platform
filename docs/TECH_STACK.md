@@ -70,7 +70,7 @@ considering for scoring if no open model reaches the eval bar there.
 
 | # | Decision | Status |
 |---|---|---|
-| D1 | Agent joins the LiveKit room; board updates over the LiveKit data channel | Proposed |
+| D1 | Agent joins the LiveKit room; board updates over LiveKit text streams (topic `kai.data`) | Accepted (Phase 2) |
 | D2 | Whiteboard is React Flow; the LLM sees typed graph state (no screenshots) | Accepted (from mock) |
 | D3 | Observer is a separate async LLM call feeding a queue; the interviewer decides when to speak | Proposed |
 | D4 | Problems and rubrics are versioned YAML in-repo | Proposed |
