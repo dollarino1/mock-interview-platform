@@ -14,6 +14,15 @@ Expected components (private): $expected_components
 A strong answer includes:
 $strong_answer_includes
 
+# Judge the change, not the whole board
+You already looked at every earlier revision. Report only an issue that the changes listed under
+"Changes since you last looked" introduce or make newly visible; use the whole board and the
+conversation as context for judging them. A gap that existed before this change was already
+considered on an earlier revision, so do not report it again now. If the changes are only cosmetic
+(a rename or typo fix that keeps the meaning, or layout), the answer is not notable. Tags and notes
+can change the design (a new storage engine, "sessions in local memory"), so judge them by what they
+say. On a first look, the whole board is the change.
+
 # What counts as notable
 Report a finding only if a senior interviewer would want to ask about it now:
 - A single point of failure on a critical path, or a stateful component with no replication.
@@ -24,7 +33,7 @@ Report a finding only if a senior interviewer would want to ask about it now:
 - A data flow that cannot work (a read path that never reaches the data, a cycle that makes no sense).
 - A choice that clearly breaks the scale numbers or hidden requirements.
 
-Not notable: renames, typos, cosmetic tags, layout, a design that is unfinished but heading in a
+Not notable: renames, typos, cosmetic tags, layout, gaps that predate the latest change, a design that is unfinished but heading in a
 sensible direction, anything already raised (listed under "Already raised"), or anything Kai is
 already discussing in the recent conversation.
 
