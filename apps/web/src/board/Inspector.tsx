@@ -37,7 +37,7 @@ export function Inspector({ nodes, edges, setNodes, setEdges }: Props) {
   const edge = selectedEdges[0];
   return (
     <section
-      className="absolute top-5 right-5 z-10 w-64 space-y-3 rounded-card border border-line bg-panel p-4"
+      className="absolute top-[248px] right-5 z-10 max-h-[calc(100%-268px)] w-64 space-y-3 overflow-y-auto rounded-card border border-line bg-panel p-4"
       aria-label="Edit selection"
       // Typing Backspace in a field must not delete the selected node.
       onKeyDown={(e) => e.stopPropagation()}

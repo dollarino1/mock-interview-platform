@@ -19,6 +19,7 @@
   --color-btn: #4982e8;
   --color-btn-hover: #6394d7;
   --color-btn-outline: #355277;
+  --color-btn-secondary: #518fe6;
   --color-hairline: #242124;
   --color-line: #333333;
   --color-line-input: #444444;
@@ -52,3 +53,61 @@ body {
 #root {
   height: 100%;
 }
+
+/* Kai, the geometric fox (mock .pet-*). `is-speaking` follows Kai's real agent state. */
+.kai-fox-head {
+  transform-origin: 32px 34px;
+  transition: transform 200ms ease;
+}
+.kai-fox.is-speaking .kai-fox-head {
+  animation: kai-bob 0.55s ease-in-out infinite alternate;
+}
+.kai-fox-mouth-open {
+  opacity: 0;
+  transform-origin: 32px 41px;
+}
+.kai-fox.is-speaking .kai-fox-mouth-open {
+  opacity: 1;
+  animation: kai-talk 0.24s steps(2, end) infinite;
+}
+.kai-fox.is-speaking .kai-fox-mouth-closed {
+  opacity: 0;
+}
+.kai-fox-eyes {
+  transform-origin: 32px 31px;
+  animation: kai-blink 4.2s infinite;
+}
+@keyframes kai-bob {
+  0% { transform: translateY(0) rotate(-1deg); }
+  100% { transform: translateY(-2px) rotate(1.5deg); }
+}
+@keyframes kai-talk {
+  0% { transform: scaleY(0.5); }
+  100% { transform: scaleY(1.2); }
+}
+@keyframes kai-blink {
+  0%, 94%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.1); }
+}
+
+/* Streaming caption cursor (mock .stream-cursor). */
+.stream-cursor {
+  display: inline-block;
+  width: 7px;
+  height: 14px;
+  margin-left: 3px;
+  vertical-align: -2px;
+  background-color: var(--color-geo-blue);
+  animation: cursor-blink 0.7s steps(2, start) infinite;
+}
+@keyframes cursor-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kai-fox-head, .kai-fox-mouth-open, .kai-fox-eyes, .stream-cursor {
+    animation: none !important;
+  }
+}
+

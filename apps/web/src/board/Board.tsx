@@ -93,6 +93,16 @@ function BoardInner({ agentIdentity, overlay }: { agentIdentity: string | undefi
         className="z-20 flex w-[60px] shrink-0 flex-col items-center gap-1.5 overflow-y-auto border-r border-hairline bg-card py-3 [scrollbar-width:none]"
         aria-label="Whiteboard tools"
       >
+        {/* Mock: the select tool leads the rail. Select & drag is the board's only mode. */}
+        <span
+          title="Select & drag"
+          className="flex h-10 w-10 items-center justify-center rounded-sm border border-btn bg-navy text-ink-accent"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M4 3l7 17 2.5-7.5L21 10z" />
+          </svg>
+        </span>
+        <div className="my-1 h-px w-6 bg-hairline" />
         {KIND_ORDER.map((kind) => (
           <RailButton
             key={kind}
