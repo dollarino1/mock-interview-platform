@@ -38,3 +38,27 @@ def test_pass_rules() -> None:
     assert not passed(raise_s, None)  # failed call
     assert passed(quiet_s, Observation(notable=False)) and passed(quiet_s, low)
     assert not passed(quiet_s, hit)
+
+
+def test_bad_dimension_flags_only_notable_findings_outside_the_rubric() -> None:
+    from interview_core.observer import Observation, Priority
+    from interview_core.scripts.eval_observer import bad_dimension
+
+    dims = {"data_modeling", "tradeoffs"}
+
+    def obs(dim: str | None, notable: bool = True) -> Observation:
+        if not notable:
+            return Observation(notable=False, rubric_dimension=dim)
+        return Observation(
+            notable=True,
+            observation="o",
+            suggested_question="q?",
+            priority=Priority.HIGH,
+            rubric_dimension=dim,
+        )
+
+    assert bad_dimension(obs("caching"), dims)
+    assert not bad_dimension(obs("data_modeling"), dims)
+    assert not bad_dimension(obs(None), dims)
+    assert not bad_dimension(obs("caching", notable=False), dims)
+    assert not bad_dimension(None, dims)

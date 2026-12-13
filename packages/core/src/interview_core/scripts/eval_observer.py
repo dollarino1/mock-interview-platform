@@ -70,6 +70,16 @@ def passed(s: Scenario, o: Observation | None) -> bool:
     return any(k.lower() in text for k in s.keywords)
 
 
+def bad_dimension(o: Observation | None, dims: set[str]) -> bool:
+    """A notable finding whose rubric_dimension is set but isn't one of the rubric's ids."""
+    return (
+        o is not None
+        and o.notable
+        and o.rubric_dimension is not None
+        and (o.rubric_dimension not in dims)
+    )
+
+
 def observer_input(s: Scenario) -> str:
     diff = diff_graphs(s.before, s.after)
     return render_observer_input(
@@ -94,6 +104,7 @@ async def _run(
     if not api_key:
         raise SystemExit(f"{provider.api_key_env} is not set")
     failures = 0
+    off_rubric = 0
     total_cost = 0.0
     # Free-tier TPM limits are small: cap in-flight calls and let the SDK back off on 429
     # (it honours retry-after), so the eval measures the observer, not the quota.
@@ -109,6 +120,8 @@ async def _run(
             system = render_observer_prompt(problem, bank.rubrics[problem.rubric])
             results = await asyncio.gather(*(one(system, observer_input(s)) for _ in range(runs)))
             ok = sum(passed(s, r.observation) for r in results)
+            dims = {d.id for d in bank.rubrics[problem.rubric].dimensions}
+            off_rubric += sum(1 for r in results if bad_dimension(r.observation, dims))
             for r in results:
                 for c in r.calls:
                     total_cost += (
@@ -133,7 +146,9 @@ async def _run(
                     else f"[{o.priority}] {o.observation} | {o.suggested_question}"
                 )
                 print(f"      {'notable' if o and o.notable else '-':<8} {summary}")
-    print(f"\nobserver: {site.provider}/{site.model}  cost: ${total_cost:.4f}")
+    # Relevance: a finding tagged with a dimension that isn't in the rubric can't feed the debrief.
+    print(f"\nfindings tagged with a dimension outside the rubric: {off_rubric}")
+    print(f"observer: {site.provider}/{site.model}  cost: ${total_cost:.4f}")
     return failures
 
 
