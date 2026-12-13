@@ -10,8 +10,10 @@ Usage:
 
 import argparse
 import asyncio
+import io
 import math
 import os
+import sys
 from pathlib import Path
 from typing import Literal
 
@@ -25,6 +27,7 @@ from interview_core.graph import DesignGraph
 from interview_core.llm import CallSite, CallSiteConfig, LLMConfig, load_llm_config
 from interview_core.observer import (
     Observation,
+    ObserverResult,
     Priority,
     TranscriptLine,
     observe,
@@ -79,7 +82,12 @@ def observer_input(s: Scenario) -> str:
 
 
 async def _run(
-    config: LLMConfig, site: CallSiteConfig, bank: ContentBank, scenarios: list[Scenario], runs: int
+    config: LLMConfig,
+    site: CallSiteConfig,
+    bank: ContentBank,
+    scenarios: list[Scenario],
+    runs: int,
+    concurrency: int,
 ) -> int:
     provider = config.providers[site.provider]
     api_key = os.environ.get(provider.api_key_env)
@@ -87,13 +95,19 @@ async def _run(
         raise SystemExit(f"{provider.api_key_env} is not set")
     failures = 0
     total_cost = 0.0
-    async with AsyncOpenAI(base_url=provider.base_url, api_key=api_key) as client:
+    # Free-tier TPM limits are small: cap in-flight calls and let the SDK back off on 429
+    # (it honours retry-after), so the eval measures the observer, not the quota.
+    limit = asyncio.Semaphore(concurrency)
+    async with AsyncOpenAI(base_url=provider.base_url, api_key=api_key, max_retries=8) as client:
+
+        async def one(system: str, user: str) -> ObserverResult:
+            async with limit:
+                return await observe(client, site, system=system, user=user)
+
         for s in scenarios:
             problem = bank.problems[s.problem_id]
             system = render_observer_prompt(problem, bank.rubrics[problem.rubric])
-            results = await asyncio.gather(
-                *(observe(client, site, system=system, user=observer_input(s)) for _ in range(runs))
-            )
+            results = await asyncio.gather(*(one(system, observer_input(s)) for _ in range(runs)))
             ok = sum(passed(s, r.observation) for r in results)
             for r in results:
                 for c in r.calls:
@@ -128,9 +142,15 @@ def main() -> None:
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--model", help="provider:model (default: observer call site)")
     parser.add_argument("--effort", choices=["low", "medium", "high"])
+    parser.add_argument(
+        "--concurrency", type=int, default=2, help="max in-flight calls (raise on paid tiers)"
+    )
     parser.add_argument("--scenarios", type=Path, default=Path("evals/board_scenarios.yaml"))
     parser.add_argument("--content", type=Path, default=Path("content"))
     args = parser.parse_args()
+    # Model output contains characters like U+2011; the Windows console defaults to cp1252.
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
 
     config = load_llm_config()
     site = config.call_sites[CallSite.OBSERVER]
@@ -140,7 +160,8 @@ def main() -> None:
     if args.effort:
         site = site.model_copy(update={"reasoning_effort": args.effort})
     bank = load_content(args.content)
-    failures = asyncio.run(_run(config, site, bank, load_scenarios(args.scenarios), args.runs))
+    scenarios = load_scenarios(args.scenarios)
+    failures = asyncio.run(_run(config, site, bank, scenarios, args.runs, args.concurrency))
     raise SystemExit(1 if failures else 0)
 
 
