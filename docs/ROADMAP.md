@@ -18,14 +18,21 @@ Carried into Phase 1:
   prewarmed processes and add a `setup_fnc` that preloads VAD/turn-detector models.
 - Agent persistence to the API (transcript/board ingest endpoints) is not built yet.
 
-## Phase 1 — Voice spike + model/provider bake-off (≈ 1–1.5 weeks)
-- [ ] Agent pipeline with barge-in; web call UI (mic, captions, Listening/Thinking/Speaking)
-- [ ] Hard-coded single problem, no board yet
-- [ ] Per-turn latency tracing (end-of-speech → first audio byte) + `llm_calls` cost logging
-- [ ] Bake-off on the same scripted conversations:
-  - LLM: 2–3 open models on Groq (+ one on Cerebras/Together)
-  - STT: Whisper on Groq vs Deepgram streaming
-  - TTS: Kokoro (self-hosted) vs Cartesia
+## Phase 1 — Voice spike + model/provider bake-off (≈ 1–1.5 weeks) — in progress
+- [x] Agent pipeline with barge-in (Silero VAD, local `v1-mini` turn detector, preemptive generation);
+      VAD + content preloaded in `setup_fnc`
+- [x] Web call UI: mic toggle, live captions, Listening/Thinking/Speaking pill, audio-driven bars;
+      call screen lazy-loaded
+- [x] Interviewer prompt from the dispatched problem (`prompts/interviewer.system.md` + `levels.yaml`); no board yet
+- [x] Per-turn latency (`turn_latencies`) + per-call cost (`llm_calls`, list prices in `llm_config.yaml`),
+      agent → `POST /api/internal/sessions/{id}/telemetry`; report: `python -m interview_api.reports`
+- [x] Stack switchable via env (`STT_PROVIDER`, `TTS_PROVIDER`); Kokoro in compose (`--profile tts`)
+- [x] Text bake-off harness: `interview_core.scripts.bakeoff_llm` over `evals/conversations.yaml`
+- [ ] **Needs `GROQ_API_KEY`**: first live call, then run the bake-off:
+  - LLM: gpt-oss-120b vs gpt-oss-20b on Groq (+ one on Cerebras/Together)
+  - STT: Whisper on Groq vs Deepgram streaming (needs `DEEPGRAM_API_KEY`)
+  - TTS: Kokoro (self-hosted) vs Cartesia (needs `CARTESIA_API_KEY`)
+- [ ] Record results + decisions D8/D9 in `docs/TECH_STACK.md`
 
 **Exit:** p50 voice-to-voice ≤ 1.5 s over 50 turns with the chosen stack; a table of latency / cost per
 session / subjective quality that settles D8 and the interviewer model.

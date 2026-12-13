@@ -35,10 +35,12 @@ pointed at the provider; the API's scoring job uses the `openai` Python SDK with
 provider or model is a config change in `packages/core/llm_config.yaml`:
 
 ```yaml
-interviewer: { provider: groq,     model: <fast instruct model>, max_tokens: 200 }
-observer:    { provider: groq,     model: <fast instruct model>, response_format: json }
-scoring:     { provider: deepseek, model: <reasoning model>,     response_format: json }
+interviewer: { provider: groq,     model: openai/gpt-oss-120b, reasoning_effort: low }
+observer:    { provider: groq,     model: openai/gpt-oss-120b, reasoning_effort: medium }
+scoring:     { provider: deepseek, model: deepseek-v4-pro }
 ```
+
+Each provider also lists **prices** per model; config validation refuses a call-site model without one.
 
 | Call site | Calls / 45-min session | What matters | Starting candidates |
 |---|---|---|---|
@@ -76,3 +78,11 @@ considering for scoring if no open model reaches the eval bar there.
 | D6 | Frontend: Vite + React + TS, static build; Node only at build time | **Accepted** |
 | D7 | LLMs: open-weight models via cheap OpenAI-compatible providers; model per call site picked by eval | **Accepted** (models TBD in Phase 1–2) |
 | D8 | STT/TTS: open (Groq Whisper, Kokoro) vs commercial (Deepgram, Cartesia) | Open, decided by the Phase 1 test |
+| D9 | Starting models: `openai/gpt-oss-120b` on Groq (interviewer, observer), `deepseek-v4-pro` (scoring) | **Provisional** (2026-12-07), pending the bake-off |
+
+**D9 notes (2026-12-07).** The Phase 0 placeholders were stale. Groq now lists
+`llama-3.3-70b-versatile` without a public price, and DeepSeek has retired `deepseek-reasoner`. gpt-oss-120b
+is $0.33 / $0.71 per 1M tokens on Groq; gpt-oss-20b ($0.17 / $0.36) is the cheaper challenger. Both are
+reasoning models: the interviewer runs at `reasoning_effort: low`, because hidden reasoning tokens are dead air
+before the first spoken word. The bake-off measures time to first *content* token, not first token.
+DeepSeek prices are logged at the peak rate (off-peak is half), so session cost is an upper bound.

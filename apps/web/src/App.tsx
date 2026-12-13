@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { createSession, listProblems } from "./api";
 import type { CreateSessionResponse, Level, ProblemPublic } from "./generated/contracts";
 
@@ -7,6 +7,9 @@ const LEVELS: { id: Level; label: string; blurb: string }[] = [
   { id: "medium", label: "Medium", blurb: "45 min · ask for scale · hints when stuck" },
   { id: "hard", label: "Hard", blurb: "60 min · vague scope · skeptical interviewer" },
 ];
+
+// The call screen pulls in the WebRTC stack (~400 kB); the level picker shouldn't wait for it.
+const Interview = lazy(() => import("./Interview").then((m) => ({ default: m.Interview })));
 
 type Problems =
   | { state: "loading" }
@@ -52,12 +55,27 @@ export function App() {
     }
   }
 
+  const header = (
+    <header className="flex h-14 items-center border-b border-hairline px-6">
+      <span className="font-bold">System Design Mock</span>
+      <span className="ml-3 text-sm text-ink-muted">with Kai</span>
+    </header>
+  );
+
+  if (start.state === "started") {
+    return (
+      <div className="min-h-full">
+        {header}
+        <Suspense fallback={<p className="px-6 py-10 text-ink-muted">Connecting…</p>}>
+          <Interview session={start.session} onLeave={() => setStart({ state: "idle" })} />
+        </Suspense>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-full">
-      <header className="flex h-14 items-center border-b border-hairline px-6">
-        <span className="font-bold">System Design Mock</span>
-        <span className="ml-3 text-sm text-ink-muted">with Kai</span>
-      </header>
+      {header}
 
       <main className="mx-auto max-w-3xl px-4 py-10">
         <p className="font-mono text-xs uppercase tracking-widest text-ink-eyebrow">New interview</p>
@@ -111,18 +129,6 @@ export function App() {
         </button>
 
         {start.state === "error" && <p className="mt-4 text-geo-red">{start.message}</p>}
-        {start.state === "started" && (
-          <section className="mt-8 rounded-panel border border-line bg-panel p-6">
-            <p className="font-mono text-xs uppercase tracking-widest text-ink-eyebrow">
-              Active problem
-            </p>
-            <h2 className="mt-2 text-xl font-bold">{start.session.problem.title}</h2>
-            <p className="mt-2 text-ink-muted">{start.session.problem.prompt}</p>
-            <p className="mt-4 font-mono text-xs text-ink-subtle">
-              room {start.session.room}. The voice call and whiteboard arrive in Phase 1–2.
-            </p>
-          </section>
-        )}
       </main>
     </div>
   );

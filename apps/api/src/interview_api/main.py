@@ -5,9 +5,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from interview_core.content import load_content
+from interview_core.llm import load_llm_config
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from interview_api.routes import problems, sessions
+from interview_api.routes import internal, problems, sessions
 from interview_api.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -20,6 +21,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # Fail fast on bad content: a broken problem file should stop the deploy, not a session.
         app.state.content = load_content(settings.content_dir)
+        app.state.llm_config = load_llm_config()
         engine = create_async_engine(settings.database_url, pool_pre_ping=True)
         app.state.sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
         try:
@@ -36,6 +38,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(problems.router)
     app.include_router(sessions.router)
+    app.include_router(internal.router)
 
     # Built frontend. Mounted last so /api/* routes win.
     if settings.web_dist_dir.is_dir():

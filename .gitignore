@@ -21,3 +21,9 @@ apps/web/dist/
 Thumbs.db
 .idea/
 .vscode/
+
+# Bake-off output (transcripts may be long; summarise results in docs/TECH_STACK.md)
+bakeoff-out/
+
+# Browser-automation output
+.playwright-mcp/

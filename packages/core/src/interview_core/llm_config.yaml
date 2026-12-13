@@ -1,23 +1,34 @@
-# Provider + model per call site. Model IDs are placeholders until the Phase 1 bake-off:
-# verify current IDs on the provider's model list before relying on them.
+# Provider + model per call site, plus list prices for cost logging (llm_calls.cost_usd).
+# Model IDs and prices checked against the provider pages on 2026-12-07; re-check before changing.
 providers:
   groq:
     base_url: https://api.groq.com/openai/v1
     api_key_env: GROQ_API_KEY
+    # USD per 1M tokens. https://console.groq.com/docs/models
+    prices:
+      openai/gpt-oss-120b: {input: 0.33, output: 0.71}
+      openai/gpt-oss-20b: {input: 0.17, output: 0.36}
   deepseek:
     base_url: https://api.deepseek.com
     api_key_env: DEEPSEEK_API_KEY
+    # Peak-hour rates (off-peak is half), so logged cost is an upper bound.
+    # https://api-docs.deepseek.com/quick_start/pricing
+    prices:
+      deepseek-v4-pro: {input: 1.32, cached_input: 0.044, output: 3.96}
+      deepseek-flash: {input: 0.30, cached_input: 0.006, output: 1.20}
 
 call_sites:
   interviewer:
     provider: groq
-    model: llama-3.3-70b-versatile
-    max_tokens: 200
+    model: openai/gpt-oss-120b
+    max_tokens: 400 # includes hidden reasoning tokens; the spoken reply itself is 1-3 sentences
+    reasoning_effort: low # voice latency: a long think before speaking is dead air
   observer:
     provider: groq
-    model: llama-3.3-70b-versatile
-    max_tokens: 400
+    model: openai/gpt-oss-120b
+    max_tokens: 800
+    reasoning_effort: medium
   scoring:
     provider: deepseek
-    model: deepseek-reasoner
+    model: deepseek-v4-pro
     max_tokens: 8000

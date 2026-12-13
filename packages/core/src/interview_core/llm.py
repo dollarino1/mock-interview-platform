@@ -3,7 +3,7 @@
 import os
 from enum import StrEnum
 from importlib.resources import files
-from typing import Self
+from typing import Literal, Self
 
 import yaml
 from openai import AsyncOpenAI
@@ -16,11 +16,23 @@ class CallSite(StrEnum):
     SCORING = "scoring"
 
 
+class Price(BaseModel):
+    """List price in USD per 1M tokens."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    input: float = Field(ge=0)
+    output: float = Field(ge=0)
+    cached_input: float | None = Field(default=None, ge=0)
+    """Price for prompt-cache hits; None means the provider bills them as normal input."""
+
+
 class Provider(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     base_url: str
     api_key_env: str
+    prices: dict[str, Price] = {}
 
 
 class CallSiteConfig(BaseModel):
@@ -29,6 +41,7 @@ class CallSiteConfig(BaseModel):
     provider: str
     model: str
     max_tokens: int = Field(gt=0)
+    reasoning_effort: Literal["low", "medium", "high"] | None = None
 
 
 class LLMConfig(BaseModel):
@@ -45,7 +58,32 @@ class LLMConfig(BaseModel):
         for site, cfg in self.call_sites.items():
             if cfg.provider not in self.providers:
                 raise ValueError(f"call site {site}: unknown provider {cfg.provider!r}")
+            if cfg.model not in self.providers[cfg.provider].prices:
+                # Cost per session is tracked from day one: no price, no deploy.
+                raise ValueError(f"call site {site}: no price for {cfg.provider}/{cfg.model}")
         return self
+
+    def cost_usd(
+        self,
+        provider: str,
+        model: str,
+        *,
+        input_tokens: int,
+        cached_input_tokens: int,
+        output_tokens: int,
+    ) -> float | None:
+        """List-price cost of one call, or None if the model has no configured price."""
+        p = self.providers.get(provider)
+        price = p.prices.get(model) if p else None
+        if price is None:
+            return None
+        cached_rate = price.input if price.cached_input is None else price.cached_input
+        uncached = input_tokens - cached_input_tokens
+        return (
+            uncached * price.input
+            + cached_input_tokens * cached_rate
+            + output_tokens * price.output
+        ) / 1_000_000
 
 
 def load_llm_config(text: str | None = None) -> LLMConfig:

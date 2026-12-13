@@ -1,0 +1,214 @@
+"""Interviewer-LLM bake-off: replay scripted candidate turns against candidate models.
+
+Measures what the voice pipeline feels (time to first *spoken* token, i.e. content, not hidden
+reasoning), list-price cost, and voice-style rule breaks. Writes full transcripts for reading.
+
+Usage:
+  uv run python -m interview_core.scripts.bakeoff_llm \\
+      --model groq:openai/gpt-oss-120b --model groq:openai/gpt-oss-20b \\
+      [--effort low] [--conversations evals/conversations.yaml] [--out bakeoff-out]
+"""
+
+import argparse
+import asyncio
+import os
+import re
+import statistics
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Literal
+
+import yaml
+from openai import AsyncOpenAI, omit
+from openai.types.chat import ChatCompletionMessageParam
+from pydantic import BaseModel, ConfigDict
+
+from interview_core.content import load_content
+from interview_core.llm import CallSite, LLMConfig, load_llm_config
+from interview_core.prompts import render_interviewer_prompt
+
+OPENING = "Open the interview as described under Opening."
+MARKDOWN = re.compile(r"(^\s*[-*#]|\*\*|`|\[.+\]\(.+\))", re.MULTILINE)
+SENTENCE_END = re.compile(r"[.!?](\s|$)")
+
+
+class Conversation(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str
+    problem_id: str
+    candidate: list[str]
+
+
+@dataclass
+class Turn:
+    said: str | None  # None = the opening turn
+    reply: str
+    ttft_ms: float | None
+    total_ms: float
+    input_tokens: int
+    cached_tokens: int
+    output_tokens: int
+
+    def rule_breaks(self) -> list[str]:
+        breaks = []
+        if len(SENTENCE_END.findall(self.reply.strip())) > 3:
+            breaks.append(">3 sentences")
+        if self.reply.count("?") > 1:
+            breaks.append(">1 question")
+        if MARKDOWN.search(self.reply):
+            breaks.append("markdown")
+        if not self.reply.strip():
+            breaks.append("empty")
+        return breaks
+
+
+@dataclass
+class Result:
+    model: str
+    turns: list[Turn] = field(default_factory=list)
+    transcript: list[str] = field(default_factory=list)
+
+
+async def _complete(
+    client: AsyncOpenAI,
+    model: str,
+    messages: list[ChatCompletionMessageParam],
+    max_tokens: int,
+    effort: Literal["low", "medium", "high"] | None,
+) -> Turn:
+    start = time.perf_counter()
+    first: float | None = None
+    parts: list[str] = []
+    usage = None
+    stream = await client.chat.completions.create(
+        model=model,
+        messages=messages,
+        max_completion_tokens=max_tokens,
+        stream=True,
+        stream_options={"include_usage": True},
+        reasoning_effort=effort or omit,
+    )
+    async for chunk in stream:
+        if chunk.usage:
+            usage = chunk.usage
+        if chunk.choices and (text := chunk.choices[0].delta.content):
+            if first is None:
+                first = time.perf_counter()
+            parts.append(text)
+    end = time.perf_counter()
+    cached = 0
+    if usage and usage.prompt_tokens_details and usage.prompt_tokens_details.cached_tokens:
+        cached = usage.prompt_tokens_details.cached_tokens
+    return Turn(
+        said=None,
+        reply="".join(parts).strip(),
+        ttft_ms=None if first is None else (first - start) * 1000,
+        total_ms=(end - start) * 1000,
+        input_tokens=usage.prompt_tokens if usage else 0,
+        cached_tokens=cached,
+        output_tokens=usage.completion_tokens if usage else 0,
+    )
+
+
+async def _run_model(
+    config: LLMConfig,
+    spec: str,
+    conversations: list[Conversation],
+    content_dir: Path,
+    effort: Literal["low", "medium", "high"] | None,
+) -> Result:
+    provider_name, _, model = spec.partition(":")
+    provider = config.providers[provider_name]
+    api_key = os.environ.get(provider.api_key_env)
+    if not api_key:
+        raise SystemExit(f"{provider.api_key_env} is not set (needed for {spec})")
+    bank = load_content(content_dir)
+    max_tokens = config.call_sites[CallSite.INTERVIEWER].max_tokens
+    result = Result(spec)
+    async with AsyncOpenAI(base_url=provider.base_url, api_key=api_key) as client:
+        for conv in conversations:
+            problem = bank.problems[conv.problem_id]
+            messages: list[ChatCompletionMessageParam] = [
+                {"role": "system", "content": render_interviewer_prompt(problem)},
+                {"role": "system", "content": OPENING},
+            ]
+            result.transcript.append(f"\n## {conv.id}\n")
+            for said in [None, *conv.candidate]:
+                if said is not None:
+                    messages.append({"role": "user", "content": said})
+                    result.transcript.append(f"**Candidate:** {said}\n")
+                turn = await _complete(client, model, messages, max_tokens, effort)
+                turn.said = said
+                messages.append({"role": "assistant", "content": turn.reply})
+                result.turns.append(turn)
+                flags = f"  _[{', '.join(turn.rule_breaks())}]_" if turn.rule_breaks() else ""
+                result.transcript.append(f"**Kai:** {turn.reply}{flags}\n")
+    return result
+
+
+def _summary(config: LLMConfig, r: Result) -> str:
+    provider, _, model = r.model.partition(":")
+    ttfts = [t.ttft_ms for t in r.turns if t.ttft_ms is not None]
+    p50 = statistics.median(ttfts) if ttfts else float("nan")
+    p90 = statistics.quantiles(ttfts, n=10)[8] if len(ttfts) >= 2 else float("nan")
+    costs = [
+        config.cost_usd(
+            provider,
+            model,
+            input_tokens=t.input_tokens,
+            cached_input_tokens=t.cached_tokens,
+            output_tokens=t.output_tokens,
+        )
+        for t in r.turns
+    ]
+    known = [c for c in costs if c is not None]
+    cost = f"${sum(known):.4f}" if len(known) == len(costs) else "no price"
+    words = statistics.mean(len(t.reply.split()) for t in r.turns)
+    broken = sum(1 for t in r.turns if t.rule_breaks())
+    return (
+        f"| {r.model} | {len(r.turns)} | {p50:.0f} | {p90:.0f} | {words:.0f} | {broken} | {cost} |"
+    )
+
+
+async def _main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--model", action="append", required=True, help="provider:model")
+    parser.add_argument("--effort", choices=["low", "medium", "high"])
+    parser.add_argument("--conversations", type=Path, default=Path("evals/conversations.yaml"))
+    parser.add_argument("--content", type=Path, default=Path("content"))
+    parser.add_argument("--out", type=Path, default=Path("bakeoff-out"))
+    args = parser.parse_args()
+
+    config = load_llm_config()
+    raw = yaml.safe_load(args.conversations.read_text(encoding="utf-8"))
+    conversations = [Conversation.model_validate(c) for c in raw]
+    # Models run concurrently; turns within a conversation are sequential (they depend on replies).
+    results = await asyncio.gather(
+        *(_run_model(config, m, conversations, args.content, args.effort) for m in args.model)
+    )
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    lines = [
+        "| model | turns | ttft p50 ms | ttft p90 ms | words/reply | rule breaks | cost |",
+        "|---|---|---|---|---|---|---|",
+        *(_summary(config, r) for r in results),
+    ]
+    report = "\n".join(lines)
+    for r in results:
+        name = r.model.replace(":", "_").replace("/", "_")
+        (args.out / f"{name}.md").write_text(
+            f"# {r.model}\n" + "\n".join(r.transcript), encoding="utf-8"
+        )
+    (args.out / "summary.md").write_text(report + "\n", encoding="utf-8")
+    print(report)
+    print(f"\ntranscripts: {args.out}/")
+
+
+def main() -> None:
+    asyncio.run(_main())
+
+
+if __name__ == "__main__":
+    main()

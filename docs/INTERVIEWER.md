@@ -93,9 +93,10 @@ can catch "you said the service is stateless, but the board shows sessions in lo
 Level changes the **bar**, not the dimensions: a 3 on Hard means more than a 3 on Easy. The scoring
 prompt receives level-specific anchors per dimension.
 
-## Prompt files (packages/core/prompts/)
+## Prompt files (packages/core/src/interview_core/prompts/)
 
-- `interviewer.system.md`: persona, voice style rules, phase/level policy slots, problem, hidden rubric.
+- `interviewer.system.md`: persona, voice style rules, level policy slot, problem, hidden requirements. ✅ Phase 1
+- `levels.yaml`: per-level behaviour text injected as `$level_policy`. ✅ Phase 1 (simple prose; the structured policy above lands in Phase 3)
 - `observer.system.md`: what counts as notable, output schema.
 - `scoring.system.md`: rubric anchors per level, evidence requirement (every score cites transcript/board evidence).
 

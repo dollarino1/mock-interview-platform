@@ -5,6 +5,7 @@ from typing import Annotated
 
 from fastapi import Depends, Request
 from interview_core.content import ContentBank
+from interview_core.llm import LLMConfig
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from interview_api.settings import Settings
@@ -20,6 +21,11 @@ def get_content(request: Request) -> ContentBank:
     return content
 
 
+def get_llm_config(request: Request) -> LLMConfig:
+    config: LLMConfig = request.app.state.llm_config
+    return config
+
+
 async def get_db(request: Request) -> AsyncIterator[AsyncSession]:
     sessionmaker: async_sessionmaker[AsyncSession] = request.app.state.sessionmaker
     async with sessionmaker() as session:
@@ -28,4 +34,5 @@ async def get_db(request: Request) -> AsyncIterator[AsyncSession]:
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 ContentDep = Annotated[ContentBank, Depends(get_content)]
+LLMConfigDep = Annotated[LLMConfig, Depends(get_llm_config)]
 DbDep = Annotated[AsyncSession, Depends(get_db)]

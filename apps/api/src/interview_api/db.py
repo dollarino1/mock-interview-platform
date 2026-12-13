@@ -2,8 +2,9 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
+from interview_core.llm import CallSite
 from interview_core.problem import Level
-from sqlalchemy import DateTime, Enum, String, func
+from sqlalchemy import DateTime, Enum, Float, ForeignKey, Integer, Numeric, String, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -42,3 +43,45 @@ class InterviewSession(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+def _session_fk() -> Mapped[uuid.UUID]:
+    return mapped_column(ForeignKey("interview_sessions.id", ondelete="CASCADE"), primary_key=True)
+
+
+class LLMCallRow(Base):
+    """One LLM request. Cost is computed by the API from llm_config.yaml list prices."""
+
+    __tablename__ = "llm_calls"
+
+    session_id: Mapped[uuid.UUID] = _session_fk()
+    request_id: Mapped[str] = mapped_column(String(200), primary_key=True)
+    call_site: Mapped[CallSite] = mapped_column(_str_enum(CallSite, "call_site"))
+    provider: Mapped[str] = mapped_column(String(50))
+    model: Mapped[str] = mapped_column(String(100))
+    input_tokens: Mapped[int] = mapped_column(Integer)
+    cached_input_tokens: Mapped[int] = mapped_column(Integer)
+    output_tokens: Mapped[int] = mapped_column(Integer)
+    ttft_ms: Mapped[float | None] = mapped_column(Float)
+    duration_ms: Mapped[float] = mapped_column(Float)
+    cancelled: Mapped[bool]
+    cost_usd: Mapped[float | None] = mapped_column(Numeric(12, 8, asdecimal=False))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class TurnLatencyRow(Base):
+    __tablename__ = "turn_latencies"
+
+    session_id: Mapped[uuid.UUID] = _session_fk()
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True)
+    speech_id: Mapped[str | None] = mapped_column(String(100))
+    end_of_turn_ms: Mapped[float | None] = mapped_column(Float)
+    transcription_ms: Mapped[float | None] = mapped_column(Float)
+    llm_ttft_ms: Mapped[float | None] = mapped_column(Float)
+    tts_ttfb_ms: Mapped[float | None] = mapped_column(Float)
+    voice_to_voice_ms: Mapped[float | None] = mapped_column(Float)
+    interrupted: Mapped[bool]
+    stt: Mapped[str] = mapped_column(String(100))
+    llm: Mapped[str] = mapped_column(String(100))
+    tts: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

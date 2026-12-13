@@ -20,6 +20,7 @@ TEST_DATABASE_URL = os.environ.get(
 )
 LIVEKIT_KEY = "testkey"
 LIVEKIT_SECRET = "test-secret-that-is-at-least-32-bytes-long"
+AGENT_TOKEN = "test-agent-token"
 
 
 def _plain_dsn(url: str) -> str:
@@ -71,6 +72,7 @@ def _settings(database_url: str, tmp_path: Path) -> Settings:
         livekit_url="ws://livekit.test",
         livekit_api_key=LIVEKIT_KEY,
         livekit_api_secret=SecretStr(LIVEKIT_SECRET),
+        agent_api_token=SecretStr(AGENT_TOKEN),
         content_dir=REPO_ROOT / "content",
         web_dist_dir=tmp_path / "no-web-build",
     )
@@ -86,7 +88,7 @@ def client(tmp_path: Path) -> Iterator[TestClient]:
 
 @pytest.fixture
 def db_client(database_url: str, tmp_path: Path) -> Iterator[TestClient]:
-    asyncio.run(_execute(database_url, "TRUNCATE interview_sessions"))
+    asyncio.run(_execute(database_url, "TRUNCATE interview_sessions CASCADE"))
     with TestClient(create_app(_settings(database_url, tmp_path))) as c:
         yield c
 
@@ -103,6 +105,23 @@ def fetch_session_row(database_url: str):  # type: ignore[no-untyped-def]
             await conn.close()
 
     return lambda session_id: asyncio.run(_fetch(session_id))
+
+
+@pytest.fixture
+def fetch_rows(database_url: str):  # type: ignore[no-untyped-def]
+    async def _fetch(sql: str, *args: object) -> list[asyncpg.Record]:
+        conn = await asyncpg.connect(_plain_dsn(database_url))
+        try:
+            return list(await conn.fetch(sql, *args))
+        finally:
+            await conn.close()
+
+    return lambda sql, *args: asyncio.run(_fetch(sql, *args))
+
+
+@pytest.fixture
+def agent_headers() -> dict[str, str]:
+    return {"Authorization": f"Bearer {AGENT_TOKEN}"}
 
 
 @pytest.fixture

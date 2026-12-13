@@ -39,5 +39,5 @@ module = ["interview_core.*"]
 strict = true
 
 [tool.pytest.ini_options]
-testpaths = ["packages/core/tests", "apps/api/tests"]
+testpaths = ["packages/core/tests", "apps/api/tests", "apps/agent/tests"]
 addopts = "--import-mode=importlib"

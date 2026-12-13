@@ -28,7 +28,8 @@ Python workspace is managed with **uv** (one lockfile, `packages/core` as a work
 - Providers are OpenAI-compatible (Groq, DeepSeek, …). Model per call site lives in config
   (`packages/core`), never hard-coded at call sites. Decisions in `docs/TECH_STACK.md`.
 - Every structured output is validated with Pydantic. On validation failure retry once with the error, then fail loudly.
-- Prompts are files in `packages/core/prompts/`, not inline strings.
+- Prompts are files in `packages/core/src/interview_core/prompts/` (rendered by `prompts.py` with `string.Template`), not inline strings.
+- Every call-site model needs a list price in `llm_config.yaml` (config validation enforces it): cost per session is logged from day one.
 - Board updates are appended to the conversation, never edited into the system prompt (keeps provider prompt caching effective).
 - Any prompt or model change must be run against the eval set (Phase 4) before merging.
 
@@ -52,6 +53,10 @@ cd apps/web && npm run dev                                  # :5173, proxies /ap
 uv run pytest -q                                            # DB tests skip without Postgres (fail in CI)
 uv run ruff check . && uv run ruff format --check . && uv run mypy packages/core/src apps/api/src apps/agent/src
 cd apps/web && npm run gen:types                            # after changing any contract in packages/core
+docker compose -f infra/docker-compose.yml --profile tts up -d   # Kokoro TTS :8880 (GPU; tts-cpu without)
+uv run python -m interview_agent.main download-files       # once: VAD + turn-detector weights
+uv run python -m interview_api.reports                     # bake-off table: latency + cost per stack
+uv run --env-file .env python -m interview_core.scripts.bakeoff_llm --model groq:openai/gpt-oss-120b
 ```
 
 Ports avoid common clashes on the dev machine: Postgres on 5433, API on 8010.

@@ -48,12 +48,16 @@ Python on every server; TypeScript only in the browser (built to static files, n
 ## Getting started
 
 Requires: Docker, [uv](https://docs.astral.sh/uv/), Node 22+ (build tool for the web app only).
+For voice: a free [Groq API key](https://console.groq.com/keys) in `.env` (speech-to-text + interviewer LLM).
+TTS runs locally (Kokoro).
 
 ```sh
-cp .env.example .env
+cp .env.example .env                                  # then set GROQ_API_KEY
 docker compose -f infra/docker-compose.yml up -d     # Postgres (:5433) + LiveKit (:7880)
+docker compose -f infra/docker-compose.yml --profile tts up -d   # Kokoro TTS (:8880); tts-cpu without a GPU
 uv sync --all-packages
 uv run alembic -c apps/api/alembic.ini upgrade head
+uv run python -m interview_agent.main download-files # VAD + turn-detector weights (once)
 
 # three terminals
 uv run uvicorn --factory interview_api.main:create_app --port 8010 --reload
@@ -61,9 +65,12 @@ uv run python -m interview_agent.main dev
 cd apps/web && npm install && npm run dev            # http://localhost:5173
 ```
 
+Bake-off: `uv run python -m interview_api.reports` (voice latency + cost per stack, from real calls),
+`uv run --env-file .env python -m interview_core.scripts.bakeoff_llm --model groq:openai/gpt-oss-120b --model groq:openai/gpt-oss-20b`.
+
 Checks: `uv run pytest -q`, `uv run ruff check .`, `uv run mypy packages/core/src apps/api/src apps/agent/src`,
 `cd apps/web && npm run lint && npm run build`.
 
 ## Status
 
-Phase 0 (foundations) done. Next: Phase 1, the voice spike. See [docs/ROADMAP.md](docs/ROADMAP.md).
+Phase 0 (foundations) done. Phase 1 (voice) is built and waiting on a Groq key for the first live call and the bake-off. See [docs/ROADMAP.md](docs/ROADMAP.md).

@@ -63,8 +63,10 @@ Turn-taking is the hardest part of a voice product to build yourself, so we take
 ### packages/core
 - Pydantic models: `DesignGraph`, data-channel messages (discriminated union on `type`), `Problem`, `Rubric`, `Debrief`.
 - `llm_config.yaml` + a small factory that returns an OpenAI-compatible client for a call site.
-- `prompts/`: `interviewer.system.md`, `observer.system.md`, `scoring.system.md`.
-- `scripts/gen_ts_types.py`: exports JSON Schema → `apps/web/src/generated/`.
+- `prompts/` (inside the package, loaded via `importlib.resources`): `interviewer.system.md`, `levels.yaml`; later `observer.system.md`, `scoring.system.md`.
+- `telemetry.py`: agent → API records (`LLMCall`, `TurnLatency`), posted to `POST /api/internal/sessions/{id}/telemetry` (Bearer `AGENT_API_TOKEN`).
+- `scripts/export_schema.py`: exports JSON Schema → `apps/web/src/generated/` (via `npm run gen:types`).
+- `scripts/bakeoff_llm.py`: replays `evals/conversations.yaml` against candidate interviewer models.
 
 ## The design graph (what the LLM "sees")
 
@@ -96,7 +98,7 @@ Turn-taking is the hardest part of a voice product to build yourself, so we take
 | End-of-turn detection (VAD + turn model) | 300–500 ms |
 | STT final transcript | streaming: ~100 ms; Whisper on Groq per utterance: measure (likely 200–400 ms) |
 | LLM time-to-first-token | 200–500 ms on fast hosts (measure) |
-| TTS first audio byte | 100–300 ms (Kokoro self-hosted: measure on target hardware) |
+| TTS first audio byte | 100–300 ms (Kokoro v0.3.0 on RTX 4080 Laptop: ~140 ms warm, ~325 ms on the first request of a session (with the framework's connection prewarm); each sentence comes back whole, not streamed) |
 | Network/WebRTC | ~100 ms |
 
 Observer and scoring calls are off the critical path.
@@ -109,7 +111,10 @@ sessions(id, user_id, problem_id, level, status, started_at, ended_at, livekit_r
 transcript_segments(session_id, seq, speaker, text, started_ms, ended_ms)      PK(session_id, seq)
 board_revisions(session_id, rev, graph jsonb, scene jsonb, created_ms)          PK(session_id, rev)
 observations(session_id, id, rev, text, priority, spoken_at)
-llm_calls(session_id, call_site, provider, model, input_tokens, output_tokens, latency_ms, cost_usd)
+llm_calls(session_id, request_id, call_site, provider, model, input_tokens, cached_input_tokens,
+          output_tokens, ttft_ms, duration_ms, cancelled, cost_usd)               PK(session_id, request_id)
+turn_latencies(session_id, seq, end_of_turn_ms, transcription_ms, llm_ttft_ms, tts_ttfb_ms,
+               voice_to_voice_ms, interrupted, stt, llm, tts)                    PK(session_id, seq)
 debriefs(session_id, scores jsonb, summary jsonb, model, created_at)
 ```
 
