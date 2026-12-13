@@ -133,3 +133,30 @@ def test_finished_unknown_session_is_404(
         headers=agent_headers,
     )
     assert res.status_code == 404
+
+
+def test_debrief_view_before_and_after_scoring(
+    make_db_client: Callable[[AsyncOpenAI | None], TestClient],
+    agent_headers: dict[str, str],
+    fetch_rows: Any,
+) -> None:
+    llm, _ = _fake_llm(_good_debrief())
+    client = make_db_client(llm)
+    session_id = _session_with_talk(client, agent_headers, talk=True)
+    url = f"/api/sessions/{session_id}/debrief"
+
+    before = client.get(url).json()
+    assert before["status"] == "not_started" and before["debrief"] is None
+    assert [t["text"] for t in before["transcript"]] == ["Hi.", "How many links per day?"]
+    assert len(before["dimensions"]) == 7 and before["strong_answer_includes"]
+    assert all(r["revealed_ms"] is None for r in before["requirements"])
+
+    client.post(f"/api/internal/sessions/{session_id}/finished", headers=agent_headers)
+    _wait_for_debrief(fetch_rows, session_id)
+    after = client.get(url).json()
+    assert after["status"] == "done" and after["overall"] == 3.0
+    assert len(after["debrief"]["scores"]) == 7
+    assert "requirements_hidden" not in after["problem"]  # public view only
+    assert (
+        client.get("/api/sessions/00000000-0000-0000-0000-000000000000/debrief").status_code == 404
+    )
