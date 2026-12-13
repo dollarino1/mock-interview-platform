@@ -110,7 +110,9 @@ fails, try a bigger open model for the observer only.
 - [x] Session history (`GET /api/sessions`, home page list) and owner-only debriefs
 - [x] Per-user caps over 24 h: interviews started and LLM spend (from `llm_calls`), 429 when reached
 - [ ] Register the GitHub and Google OAuth apps and set their client ids/secrets
-- [ ] Provider failover per call site; agent crash recovery; text-only fallback mode
+- [x] Provider failover per call site (`fallbacks` in `llm_config.yaml`; none configured until there's a second
+      provider key and a checked price)
+- [ ] Agent crash recovery; text-only fallback mode
 - [ ] Deploy: api + static web (Fly/Render/Cloud Run), agent (LiveKit Cloud agents or container host),
       Kokoro TTS host if chosen, managed Postgres
 

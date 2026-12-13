@@ -61,7 +61,9 @@ Things to handle with open models:
   so check this against your privacy policy. The same open weights are also served by US/EU hosts
   (Groq, Together, Fireworks…), which is the fallback if that's a concern.
 - **Rate limits**: free/low tiers can be hit by a single live session. Load-test before launch.
-- **Fallback**: configure a secondary provider per call site (e.g. Groq → Together) for outages.
+- **Fallback**: per call site `fallbacks` in `llm_config.yaml` (e.g. Groq → Together). Outages, timeouts and 429s
+  fail over; other 4xx don't. The interviewer uses LiveKit's `FallbackAdapter` (3 s to first token); observer and
+  scoring walk the route in `structured_call`. Costs are logged against whichever provider answered.
 
 Premium closed models (Anthropic, OpenAI, Google) stay out of the default config. They're only worth
 considering for scoring if no open model reaches the eval bar there.
