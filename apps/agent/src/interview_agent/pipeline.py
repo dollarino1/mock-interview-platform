@@ -25,11 +25,13 @@ _TTS_KEYS = {"kokoro": None, "cartesia": "CARTESIA_API_KEY"}
 def missing_env(settings: AgentSettings, config: LLMConfig) -> list[str]:
     """API-key env vars the configured stack needs but doesn't have. Checked at worker start, so a
     missing key stops the worker loudly instead of failing every job after dispatch."""
-    llm_site = config.call_sites[CallSite.INTERVIEWER]
     needed = {
         _STT_KEYS[settings.stt_provider],
         _TTS_KEYS[settings.tts_provider],
-        config.providers[llm_site.provider].api_key_env,
+        *(
+            config.providers[config.call_sites[site].provider].api_key_env
+            for site in (CallSite.INTERVIEWER, CallSite.OBSERVER)
+        ),
     }
     return sorted(k for k in needed if k and not os.environ.get(k))
 
