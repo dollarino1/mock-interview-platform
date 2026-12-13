@@ -110,3 +110,16 @@ class SessionRecords(_Record):
             or self.phases
             or self.requirements
         )
+
+
+class SessionState(_Record):
+    """What a replacement agent needs to continue a session (GET .../state). Times are session
+    milliseconds, like every record; `elapsed_ms` is how far into the session we are now."""
+
+    elapsed_ms: int = Field(ge=0)
+    transcript: list[TranscriptSegment]
+    phases: list[PhaseRecord]
+    revealed: list[int]
+    """Hidden requirement numbers already told to the candidate."""
+    next_turn_seq: int = Field(ge=0)
+    """Sequence numbers continue: a restarted seq would collide with saved rows and be dropped."""

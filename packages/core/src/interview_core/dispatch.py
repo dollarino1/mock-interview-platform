@@ -15,3 +15,6 @@ class DispatchMetadata(BaseModel):
     session_id: UUID
     problem_id: str
     level: Level
+    resume: bool = False
+    """A replacement agent for a session whose agent dropped: rebuild state from the API's
+    records (GET /api/internal/sessions/{id}/state) and continue instead of starting over."""
