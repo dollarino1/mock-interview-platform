@@ -15,7 +15,8 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Board } from "./board/Board";
 import { DATA_TOPIC } from "./board/usePublishBoard";
 import type { ChatMessage, CreateSessionResponse, ProblemPublic } from "./generated/contracts";
-import { type PhaseClock, phaseLabel, useAgentEvents, useNow } from "./agentEvents";
+import { type PhaseClock, useAgentEvents, useNow } from "./agentEvents";
+import { phaseLabel } from "./phases";
 
 /** Within this distance of the bottom, the captions keep following new lines. */
 const PIN_SLACK_PX = 40;

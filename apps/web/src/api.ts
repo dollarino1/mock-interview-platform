@@ -1,6 +1,7 @@
 import type {
   CreateSessionRequest,
   CreateSessionResponse,
+  DebriefView,
   Level,
   ProblemPublic,
 } from "./generated/contracts";
@@ -37,4 +38,8 @@ export function listProblems(level: Level, signal?: AbortSignal): Promise<Proble
 
 export function createSession(body: CreateSessionRequest): Promise<CreateSessionResponse> {
   return request("/api/sessions", { method: "POST", body: JSON.stringify(body) });
+}
+
+export function getDebrief(sessionId: string, signal?: AbortSignal): Promise<DebriefView> {
+  return request(`/api/sessions/${encodeURIComponent(sessionId)}/debrief`, { signal });
 }

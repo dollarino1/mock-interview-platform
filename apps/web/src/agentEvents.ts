@@ -1,6 +1,7 @@
 import { useRoomContext } from "@livekit/components-react";
 import { useEffect, useState } from "react";
-import type { Contracts, Phase, PhaseUpdated, RequirementsUpdated } from "./generated/contracts";
+import type { Contracts, PhaseUpdated, RequirementsUpdated } from "./generated/contracts";
+import { isPhase } from "./phases";
 
 /** Typed by the generated contracts, so a rename on the Python side fails the TS build. */
 export const AGENT_TOPIC: Contracts["agent_topic"] = "kai.events";
@@ -15,26 +16,12 @@ export type AgentEvents = {
   revealed: string[];
 };
 
-const PHASE_LABELS: Record<Phase, string> = {
-  intro: "Intro",
-  requirements: "Requirements",
-  estimation: "Estimation",
-  high_level: "High-level design",
-  deep_dive: "Deep dive",
-  wrap_up: "Wrap-up",
-};
-
-export function phaseLabel(phase: Phase): string {
-  return PHASE_LABELS[phase];
-}
-
 /** The agent is trusted, but a malformed message must not crash the call screen. */
 function isPhaseUpdated(value: unknown): value is PhaseUpdated {
   const m = value as Record<string, unknown>;
   return (
     m.type === "phase.updated" &&
-    typeof m.phase === "string" &&
-    m.phase in PHASE_LABELS &&
+    isPhase(m.phase) &&
     typeof m.session_remaining_s === "number" &&
     typeof m.phase_remaining_s === "number"
   );

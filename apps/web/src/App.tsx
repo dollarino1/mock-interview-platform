@@ -10,6 +10,7 @@ const LEVELS: { id: Level; label: string; blurb: string }[] = [
 
 // The call screen pulls in WebRTC + React Flow; the level picker shouldn't wait for them.
 const Interview = lazy(() => import("./Interview").then((m) => ({ default: m.Interview })));
+const Debrief = lazy(() => import("./Debrief").then((m) => ({ default: m.Debrief })));
 
 type Problems =
   | { state: "loading" }
@@ -20,13 +21,27 @@ type Start =
   | { state: "idle" }
   | { state: "starting" }
   | { state: "started"; session: CreateSessionResponse }
+  | { state: "debrief"; sessionId: string }
   | { state: "error"; message: string };
+
+function initialStart(): Start {
+  const sessionId = new URLSearchParams(window.location.search).get("debrief");
+  return sessionId ? { state: "debrief", sessionId } : { state: "idle" };
+}
 
 export function App() {
   const [level, setLevel] = useState<Level>("easy");
   const [problemId, setProblemId] = useState<string>(""); // "" = random
   const [problems, setProblems] = useState<Problems>({ state: "loading" });
-  const [start, setStart] = useState<Start>({ state: "idle" });
+  const [start, setStart] = useState<Start>(initialStart);
+
+  // The debrief has a URL (?debrief=<session id>), so a reload or a bookmark finds it again.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (start.state === "debrief") url.searchParams.set("debrief", start.sessionId);
+    else url.searchParams.delete("debrief");
+    window.history.replaceState(null, "", url);
+  }, [start]);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -67,9 +82,20 @@ export function App() {
       // The call screen has its own top bar (title, timer, End) and fills the viewport.
       <div className="h-full overflow-hidden">
         <Suspense fallback={<p className="px-6 py-10 text-ink-muted">Connecting…</p>}>
-          <Interview session={start.session} onLeave={() => setStart({ state: "idle" })} />
+          <Interview
+            session={start.session}
+            onLeave={() => setStart({ state: "debrief", sessionId: start.session.session_id })}
+          />
         </Suspense>
       </div>
+    );
+  }
+
+  if (start.state === "debrief") {
+    return (
+      <Suspense fallback={<p className="px-6 py-10 text-ink-muted">Loading your debrief…</p>}>
+        <Debrief sessionId={start.sessionId} onDone={() => setStart({ state: "idle" })} />
+      </Suspense>
     );
   }
 
