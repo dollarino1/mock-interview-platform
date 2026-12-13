@@ -96,3 +96,20 @@ def test_scale_is_given_up_front_only_where_the_level_says_so(repo_content_dir: 
         upfront = level_policy(p.level).reveal_requirements == "upfront"
         assert bool(p.scale) == upfront, p.id
         assert p.requirements_hidden, p.id  # every level has something to ask about
+
+
+def test_shipped_rubrics_are_complete(repo_content_dir: Path) -> None:
+    # Scoring needs an anchor for every score at every level (Phase 4).
+    for name, rubric in load_content(repo_content_dir).rubrics.items():
+        for d in rubric.dimensions:
+            assert d.is_complete(), f"{name}.{d.id}"
+            assert d.assesses, f"{name}.{d.id}"
+
+
+def test_is_complete_needs_all_scores_for_all_levels() -> None:
+    from interview_core.problem import RubricDimension
+
+    full = {level: {s: "x" for s in range(1, 6)} for level in Level}
+    assert RubricDimension(id="d", anchors=full).is_complete()
+    missing = {**full, Level.HARD: {s: "x" for s in range(1, 5)}}
+    assert not RubricDimension(id="d", anchors=missing).is_complete()

@@ -1,14 +1,159 @@
-# Shared rubric; per-level anchors define the bar. Scores 1-5.
+# Shared rubric for system design interviews. Scores 1-5 per dimension.
+# The level raises the bar, not the dimensions: a 3 on hard means more than a 3 on easy.
+# Anchors describe what each score looks like at each level; the scoring model must cite evidence
+# (transcript or board) for every score. 3 = a solid pass at that level.
+
 dimensions:
   - id: requirements
+    assesses: Asked clarifying questions; separated functional from non-functional requirements
     anchors:
-      easy:   { 3: "Lists core features and asks at least one scale question" }
-      medium: { 3: "Separates functional/non-functional; asks for read/write ratio and latency targets" }
-      hard:   { 3: "Drives scoping, identifies consistency and durability requirements unprompted" }
+      easy:
+        1: Starts designing without asking anything about scope or scale
+        2: Lists a feature or two but asks no scale or quality questions
+        3: Lists core features and asks at least one scale question
+        4: Separates functional from non-functional, asks about latency or availability, confirms scope
+        5: Turns the answers into explicit targets that later steer the design
+      medium:
+        1: No scoping; designs from assumptions
+        2: Asks about features but not scale, latency or consistency
+        3: Separates functional and non-functional; asks for traffic, read/write ratio and latency targets
+        4: Also uncovers most hidden requirements by asking and states what is out of scope
+        5: Prioritises requirements and ties each later decision to one of them
+      hard:
+        1: No scoping, or accepts the vague prompt at face value
+        2: Generic questions that don't narrow the problem
+        3: Drives the scoping and identifies consistency and durability needs unprompted
+        4: Finds the hard constraints (failure, compliance, consistency) and negotiates scope trade-offs
+        5: Frames the problem as a senior engineer would, uncovering every hidden requirement
+
   - id: estimation
+    assesses: Reasonable back-of-the-envelope numbers that were then used to drive design choices
+    anchors:
+      easy:
+        1: No numbers at all
+        2: Numbers given but wrong by more than an order of magnitude, or never used
+        3: Rough requests per second or storage estimate, roughly right
+        4: Requests per second, storage and peak estimates, used to justify at least one choice
+        5: Clean, quick estimates that clearly drive several decisions
+      medium:
+        1: No estimates, or estimates that are badly wrong
+        2: Some numbers, but not connected to the design
+        3: Reads and writes per second, storage and bandwidth roughly right, with peak versus average
+        4: Uses the numbers to size components (cache, shards, fleet) and checks them against targets
+        5: Spots which number dominates the design and revisits it when the design changes
+      hard:
+        1: No estimates
+        2: Shallow numbers with no consequences
+        3: Full estimate including peaks and growth, used to size the main components
+        4: Finds the bottleneck from the numbers and sizes against failure scenarios (lost region, hot keys)
+        5: Estimates drive the architecture; assumptions are stated and sensitivity is considered
+
   - id: high_level_design
+    assesses: Complete, coherent components and data flow on the board
+    anchors:
+      easy:
+        1: No coherent design; key components missing
+        2: Some components, but the main read or write path doesn't work
+        3: A working design covering the main read and write paths
+        4: Clear, complete design with sensible components and explained data flow
+        5: Clean design that anticipates the main bottleneck
+      medium:
+        1: Design missing core pieces or unable to meet basic requirements
+        2: Components listed without a clear data flow, or with a broken path
+        3: Complete design for the main flows that meets the stated requirements
+        4: Well-structured design with clear responsibilities, and async work where it fits
+        5: Elegant design that handles the tricky requirement (fan-out, ordering, politeness) cleanly
+      hard:
+        1: No viable design
+        2: A naive design that fails the core constraints
+        3: Viable design meeting the core constraints, with the critical path identified
+        4: Robust design handling failure and consistency, with clear component boundaries
+        5: Design a strong staff engineer would sign off on, with justified boundaries throughout
+
   - id: data_modeling
+    assesses: Schema, storage choice, and partitioning or sharding key
+    anchors:
+      easy:
+        1: No data model or storage choice
+        2: A storage choice with no justification or schema
+        3: Sensible storage choice with a basic schema for the main entities
+        4: Justified storage choice, key schema and access patterns
+        5: Also considers indexing, the partition key and data lifecycle (expiry, retention)
+      medium:
+        1: No meaningful data model
+        2: Schema without access patterns, or a poor storage fit
+        3: Storage chosen for the access patterns, a schema, and a partition key
+        4: Justified partition key with hot spots considered; caching layer modelled
+        5: Data model handles growth, hot partitions and lifecycle, with explicit trade-offs
+      hard:
+        1: No data model
+        2: Generic schema ignoring the hard constraints
+        3: Data model that meets the consistency and durability needs, with a partition key
+        4: Correctness designed into the model (idempotency, append-only, versioning) and justified
+        5: Data model that makes the hard constraints simple to guarantee, with alternatives weighed
+
   - id: scalability_reliability
+    assesses: Bottlenecks, replication, failure handling and consistency
+    anchors:
+      easy:
+        1: No consideration of scale or failure
+        2: Mentions scaling only in general terms ("add more servers")
+        3: Identifies the main bottleneck and adds caching or replication for it
+        4: Handles the main failure modes and explains how the design scales horizontally
+        5: Addresses hot spots, failover and degradation clearly
+      medium:
+        1: Single points of failure ignored
+        2: Scaling hand-waved; no failure handling
+        3: Replication, caching and horizontal scaling where needed; main single point of failure removed
+        4: Failure modes for key components with the consistency model stated
+        5: Handles hot keys and backpressure and degrades gracefully, with a clear consistency model
+      hard:
+        1: Reliability not considered
+        2: Generic redundancy without thinking through failures
+        3: Handles node and zone failures for the critical path; consistency model stated
+        4: Handles region failover, partial failures mid-operation and retries with idempotency
+        5: A thorough failure analysis; the design proves its guarantees under failure
+
   - id: tradeoffs
+    assesses: Named alternatives and justified the choices made
+    anchors:
+      easy:
+        1: No alternatives considered
+        2: Choices stated without reasons
+        3: Justifies the main choice, with one alternative named
+        4: Compares alternatives for the key decisions with clear reasons
+        5: Weighs trade-offs consistently and knows when each option would win
+      medium:
+        1: No reasoning behind choices
+        2: Reasons are generic ("it's scalable")
+        3: Names alternatives for the key decisions and justifies the choices with the requirements
+        4: Quantified or requirement-driven trade-offs, and revisits a choice when challenged
+        5: Explicit trade-off analysis throughout, including cost and operational complexity
+      hard:
+        1: Choices made without reasoning
+        2: Superficial comparisons
+        3: Clear trade-offs on the hard decisions (consistency, fan-out, storage) tied to requirements
+        4: Deep comparison of the alternatives, including failure behaviour and cost
+        5: Senior-level judgement - picks the simplest design that meets the constraints and proves it
+
   - id: communication
-# TODO(phase 4): fill anchors 1-5 for every dimension x level.
+    assesses: Structured, drove the conversation, and used the board well
+    anchors:
+      easy:
+        1: Hard to follow; needed constant prompting
+        2: Disorganised; long silences or rambling
+        3: Mostly structured, talks through the design, uses the board
+        4: Clear structure, checks in with the interviewer, the board matches what was said
+        5: Drives the interview confidently and explains clearly at every step
+      medium:
+        1: Unstructured; the interviewer had to lead throughout
+        2: Some structure but loses the thread; the board and the talk diverge
+        3: Follows a clear structure, explains the reasoning, keeps the board current
+        4: Drives the conversation, manages time, responds well to pushback
+        5: Polished - structured, concise, anticipates questions
+      hard:
+        1: Couldn't communicate a design
+        2: Reactive; waits for the interviewer to lead
+        3: Drives the interview and handles pushback reasonably
+        4: Leads like a senior engineer - frames decisions, manages scope and time, defends choices
+        5: Exceptional clarity under pressure; turns pushback into a better design

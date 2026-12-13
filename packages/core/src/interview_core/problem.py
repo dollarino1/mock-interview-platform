@@ -46,8 +46,14 @@ class RubricDimension(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     id: str
+    assesses: str = ""
+    """What the dimension measures, in one line (shown to the scoring model and in the debrief)."""
     # level -> score (1-5) -> what that score looks like at this level
     anchors: dict[Level, dict[int, str]] = Field(default_factory=dict)
+
+    def is_complete(self) -> bool:
+        """Every level has an anchor for every score 1-5 (required before scoring with it)."""
+        return all(set(self.anchors.get(level, {})) == set(range(1, 6)) for level in Level)
 
 
 class Rubric(BaseModel):
