@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from interview_core.graph import DesignGraph, NodeId, Point
 from interview_core.llm import LLMCall
 from interview_core.observer import Priority
+from interview_core.phases import Phase
 
 
 class _Record(BaseModel):
@@ -68,12 +69,35 @@ class ObservationRecord(_Record):
     used_how: Literal["reply", "proactive"] | None = None
 
 
+class PhaseRecord(_Record):
+    """One step of the phase timeline: the session start, each phase change, and the end."""
+
+    seq: int = Field(ge=0)
+    phase: Phase
+    """The phase entered (start/advance) or the one the interview ended in (finish)."""
+    event: Literal["start", "advance", "finish"]
+    reason: Literal["start", "time", "signal", "deadline"]
+    """time/deadline: forced by the clock; signal: Kai's phase_done tool."""
+    at_ms: int = Field(ge=0)
+
+
+class RequirementRecord(_Record):
+    """A hidden requirement the candidate was told (all of them at t=0 on upfront levels)."""
+
+    number: int = Field(ge=1)
+    """1-based, as numbered in Kai's prompt."""
+    text: str
+    revealed_ms: int = Field(ge=0)
+
+
 class SessionRecords(_Record):
     llm_calls: list[LLMCall] = Field(default_factory=list, max_length=500)
     turns: list[TurnLatency] = Field(default_factory=list, max_length=500)
     transcript: list[TranscriptSegment] = Field(default_factory=list, max_length=500)
     board_revisions: list[BoardRevision] = Field(default_factory=list, max_length=100)
     observations: list[ObservationRecord] = Field(default_factory=list, max_length=100)
+    phases: list[PhaseRecord] = Field(default_factory=list, max_length=50)
+    requirements: list[RequirementRecord] = Field(default_factory=list, max_length=50)
 
     @property
     def is_empty(self) -> bool:
@@ -83,4 +107,6 @@ class SessionRecords(_Record):
             or self.transcript
             or self.board_revisions
             or self.observations
+            or self.phases
+            or self.requirements
         )
