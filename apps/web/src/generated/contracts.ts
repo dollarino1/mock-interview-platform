@@ -17,6 +17,7 @@ export interface Contracts {
   debrief_view: DebriefView;
   level: Level;
   problem: ProblemPublic;
+  session_history: SessionHistory;
   user: UserPublic;
 }
 /**
@@ -226,6 +227,33 @@ export interface TranscriptSegment {
   seq: number;
   speaker: "candidate" | "kai";
   text: string;
+}
+/**
+ * GET /api/sessions: the user's interviews, newest first, and their usage.
+ */
+export interface SessionHistory {
+  sessions: SessionSummary[];
+  usage: Usage;
+}
+/**
+ * One past interview in the history list.
+ */
+export interface SessionSummary {
+  created_at: string;
+  debrief_status: "pending" | "running" | "done" | "failed" | "not_started";
+  level: Level;
+  overall: number | null;
+  problem_title: string;
+  session_id: string;
+}
+/**
+ * The signed-in user's use over the last 24 hours, against the deployment's caps.
+ */
+export interface Usage {
+  cost_limit_usd: number;
+  cost_usd: number;
+  session_limit: number;
+  sessions: number;
 }
 /**
  * GET /api/me: the signed-in user.

@@ -1,6 +1,7 @@
 """HTTP request/response bodies consumed by the browser (TS types are generated from these)."""
 
 import uuid
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
@@ -48,7 +49,7 @@ class DebriefView(BaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    status: Literal["pending", "running", "done", "failed", "not_started"]
+    status: "DebriefStatus"
     """not_started: the agent hasn't reported the session finished (still running, or crashed)."""
     error: str | None
     problem: ProblemPublic
@@ -83,3 +84,39 @@ class AuthConfig(BaseModel):
 
     providers: list[AuthProvider]
     dev_login: bool
+
+
+class Usage(BaseModel):
+    """The signed-in user's use over the last 24 hours, against the deployment's caps."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    sessions: int
+    session_limit: int
+    cost_usd: float
+    cost_limit_usd: float
+
+
+DebriefStatus = Literal["pending", "running", "done", "failed", "not_started"]
+
+
+class SessionSummary(BaseModel):
+    """One past interview in the history list."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    session_id: uuid.UUID
+    created_at: datetime
+    level: Level
+    problem_title: str
+    debrief_status: DebriefStatus
+    overall: float | None
+
+
+class SessionHistory(BaseModel):
+    """GET /api/sessions: the user's interviews, newest first, and their usage."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    sessions: list[SessionSummary]
+    usage: Usage

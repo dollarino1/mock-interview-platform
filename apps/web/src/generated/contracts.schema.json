@@ -756,6 +756,75 @@
       "title": "RequirementsUpdated",
       "type": "object"
     },
+    "SessionHistory": {
+      "description": "GET /api/sessions: the user's interviews, newest first, and their usage.",
+      "properties": {
+        "sessions": {
+          "items": {
+            "$ref": "#/$defs/SessionSummary"
+          },
+          "type": "array"
+        },
+        "usage": {
+          "$ref": "#/$defs/Usage"
+        }
+      },
+      "required": [
+        "sessions",
+        "usage"
+      ],
+      "title": "SessionHistory",
+      "type": "object"
+    },
+    "SessionSummary": {
+      "description": "One past interview in the history list.",
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "debrief_status": {
+          "enum": [
+            "pending",
+            "running",
+            "done",
+            "failed",
+            "not_started"
+          ],
+          "type": "string"
+        },
+        "level": {
+          "$ref": "#/$defs/Level"
+        },
+        "overall": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "problem_title": {
+          "type": "string"
+        },
+        "session_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "created_at",
+        "level",
+        "problem_title",
+        "debrief_status",
+        "overall"
+      ],
+      "title": "SessionSummary",
+      "type": "object"
+    },
     "TranscriptSegment": {
       "additionalProperties": false,
       "properties": {
@@ -789,6 +858,31 @@
         "created_ms"
       ],
       "title": "TranscriptSegment",
+      "type": "object"
+    },
+    "Usage": {
+      "description": "The signed-in user's use over the last 24 hours, against the deployment's caps.",
+      "properties": {
+        "cost_limit_usd": {
+          "type": "number"
+        },
+        "cost_usd": {
+          "type": "number"
+        },
+        "session_limit": {
+          "type": "integer"
+        },
+        "sessions": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "sessions",
+        "session_limit",
+        "cost_usd",
+        "cost_limit_usd"
+      ],
+      "title": "Usage",
       "type": "object"
     },
     "UserPublic": {
@@ -887,6 +981,9 @@
     "problem": {
       "$ref": "#/$defs/ProblemPublic"
     },
+    "session_history": {
+      "$ref": "#/$defs/SessionHistory"
+    },
     "user": {
       "$ref": "#/$defs/UserPublic"
     }
@@ -902,7 +999,8 @@
     "create_session_response",
     "debrief_view",
     "user",
-    "auth_config"
+    "auth_config",
+    "session_history"
   ],
   "title": "Contracts",
   "type": "object"

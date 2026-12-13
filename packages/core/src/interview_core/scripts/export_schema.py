@@ -15,6 +15,7 @@ from interview_core.api_schema import (
     CreateSessionRequest,
     CreateSessionResponse,
     DebriefView,
+    SessionHistory,
     UserPublic,
 )
 from interview_core.messages import AgentMessage, DataMessage
@@ -37,6 +38,7 @@ class Contracts(BaseModel):
     debrief_view: DebriefView
     user: UserPublic
     auth_config: AuthConfig
+    session_history: SessionHistory
 
 
 def _drop_property_titles(node: Any) -> None:
