@@ -86,6 +86,24 @@ class LLMConfig(BaseModel):
         ) / 1_000_000
 
 
+class LLMCall(BaseModel):
+    """Usage of one LLM request, logged for cost (llm_calls)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    request_id: str = Field(min_length=1, max_length=200)
+    call_site: CallSite
+    provider: str
+    model: str
+    input_tokens: int = Field(ge=0)
+    cached_input_tokens: int = Field(ge=0)
+    output_tokens: int = Field(ge=0)
+    ttft_ms: float | None = Field(default=None, ge=0)
+    """None when the call produced no tokens (e.g. cancelled by barge-in before the first one)."""
+    duration_ms: float = Field(ge=0)
+    cancelled: bool
+
+
 def load_llm_config(text: str | None = None) -> LLMConfig:
     """Load the packaged llm_config.yaml (or the given YAML text)."""
     if text is None:
