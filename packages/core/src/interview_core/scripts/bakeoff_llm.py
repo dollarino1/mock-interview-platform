@@ -22,15 +22,34 @@ from typing import Literal
 import yaml
 from openai import APIError, AsyncOpenAI, RateLimitError, omit
 from openai.types.chat import ChatCompletionMessageParam
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from interview_core.content import load_content
 from interview_core.llm import CallSite, LLMConfig, load_llm_config
-from interview_core.prompts import render_interviewer_prompt
+from interview_core.phases import PHASE_ORDER
+from interview_core.problem import Problem
+from interview_core.prompts import PhasePrompts, render_interviewer_prompt
+from interview_core.tools import (
+    INTERVIEWER_TOOLS,
+    PHASE_DONE,
+    REQUIREMENT_REVEALED,
+    PhaseDoneArgs,
+    RequirementRevealedArgs,
+)
 
 OPENING = "Open the interview as described under Opening."
 MAX_RATE_LIMIT_WAITS = 6
 MAX_RATE_LIMIT_SLEEP_S = 30.0
+MAX_TOOL_ROUNDS = 3
+
+
+@dataclass
+class _ToolCall:
+    id: str = ""
+    name: str = ""
+    arguments: str = ""
+
+
 MARKDOWN = re.compile(r"(^\s*[-*#]|\*\*|`|\[.+\]\(.+\))", re.MULTILINE)
 SENTENCE_END = re.compile(r"[.!?](\s|$)")
 
@@ -54,6 +73,7 @@ class Turn:
     output_tokens: int
     rate_limit_waits: int = 0
     error: str | None = None  # provider/model failure; the turn has no usable reply
+    tool_calls: list[_ToolCall] = field(default_factory=list)
 
     def rule_breaks(self) -> list[str]:
         if self.error:
@@ -141,14 +161,25 @@ async def _stream_once(
         stream=True,
         stream_options={"include_usage": True},
         reasoning_effort=effort or omit,
+        tools=[t.openai_tool() for t in INTERVIEWER_TOOLS],  # same tools as the live agent
     )
+    calls: dict[int, _ToolCall] = {}  # streamed in pieces, keyed by index
     async for chunk in stream:
         if chunk.usage:
             usage = chunk.usage
-        if chunk.choices and (text := chunk.choices[0].delta.content):
+        if not chunk.choices:
+            continue
+        delta = chunk.choices[0].delta
+        if text := delta.content:
             if first is None:
                 first = time.perf_counter()
             parts.append(text)
+        for tc in delta.tool_calls or []:
+            call = calls.setdefault(tc.index, _ToolCall())
+            call.id += tc.id or ""
+            if tc.function:
+                call.name += tc.function.name or ""
+                call.arguments += tc.function.arguments or ""
     end = time.perf_counter()
     cached = 0
     if usage and usage.prompt_tokens_details and usage.prompt_tokens_details.cached_tokens:
@@ -161,6 +192,101 @@ async def _stream_once(
         input_tokens=usage.prompt_tokens if usage else 0,
         cached_tokens=cached,
         output_tokens=usage.completion_tokens if usage else 0,
+        tool_calls=list(calls.values()),
+    )
+
+
+class _ToolResponder:
+    """Answers the interviewer's tool calls the way the live agent does, without its clock: a
+    phase_done for the current phase always advances; a valid requirement number is recorded."""
+
+    def __init__(self, problem: Problem) -> None:
+        self._prompts = PhasePrompts(problem.level, problem.duration_min)
+        self._phase = 0
+        self._hidden = len(problem.requirements_hidden)
+
+    def opening(self) -> str:
+        return self._prompts.enter(PHASE_ORDER[0])
+
+    def answer(self, call: _ToolCall) -> str:
+        try:
+            if call.name == PHASE_DONE.name:
+                phase = PhaseDoneArgs.model_validate_json(call.arguments).phase
+                current = PHASE_ORDER[self._phase]
+                if phase is not current:
+                    return self._prompts.stale(phase, current)
+                if self._phase + 1 == len(PHASE_ORDER):
+                    return self._prompts.finish()
+                self._phase += 1
+                return self._prompts.enter(PHASE_ORDER[self._phase])
+            if call.name == REQUIREMENT_REVEALED.name:
+                number = RequirementRevealedArgs.model_validate_json(call.arguments).number
+                if number > self._hidden:
+                    return f"There is no hidden requirement {number}; nothing was recorded."
+                return "Recorded. Now tell the candidate, in your own words."
+        except ValidationError as e:
+            return f"Invalid arguments: {e.errors(include_url=False)}"
+        return f"Unknown tool {call.name}."
+
+
+async def _reply(
+    client: AsyncOpenAI,
+    model: str,
+    messages: list[ChatCompletionMessageParam],
+    max_tokens: int,
+    effort: Literal["low", "medium", "high"] | None,
+    tools: _ToolResponder,
+) -> Turn:
+    """Kai's spoken reply, through any tool calls before it, measured like the voice pipeline
+    hears it: time to the first spoken token includes the tool round trips. Like LiveKit, every
+    tool call gets a follow-up generation. `messages` gets the whole exchange appended: tool calls,
+    their results, and the final reply."""
+    rounds: list[Turn] = []
+    for _ in range(MAX_TOOL_ROUNDS):
+        turn = await _complete(client, model, messages, max_tokens, effort)
+        rounds.append(turn)
+        if turn.error:
+            break
+        if not turn.tool_calls:
+            messages.append({"role": "assistant", "content": turn.reply})
+            break
+        messages.append(
+            {
+                "role": "assistant",
+                "content": turn.reply or None,
+                "tool_calls": [
+                    {
+                        "id": c.id,
+                        "type": "function",
+                        "function": {"name": c.name, "arguments": c.arguments},
+                    }
+                    for c in turn.tool_calls
+                ],
+            }
+        )
+        for c in turn.tool_calls:
+            messages.append({"role": "tool", "tool_call_id": c.id, "content": tools.answer(c)})
+    return _merge(rounds)
+
+
+def _merge(rounds: list[Turn]) -> Turn:
+    last = rounds[-1]
+    before = sum(t.total_ms for t in rounds[:-1])
+    spoken = next((t for t in rounds if t.ttft_ms is not None), None)
+    ttft = None
+    if spoken is not None and spoken.ttft_ms is not None:
+        ttft = sum(t.total_ms for t in rounds[: rounds.index(spoken)]) + spoken.ttft_ms
+    return Turn(
+        said=None,
+        reply=" ".join(t.reply for t in rounds if t.reply),
+        ttft_ms=ttft,
+        total_ms=before + last.total_ms,
+        input_tokens=sum(t.input_tokens for t in rounds),
+        cached_tokens=sum(t.cached_tokens for t in rounds),
+        output_tokens=sum(t.output_tokens for t in rounds),
+        rate_limit_waits=sum(t.rate_limit_waits for t in rounds),
+        error=last.error,
+        tool_calls=[c for t in rounds for c in t.tool_calls],
     )
 
 
@@ -183,8 +309,10 @@ async def _run_model(
     async with AsyncOpenAI(base_url=provider.base_url, api_key=api_key, max_retries=0) as client:
         for conv in conversations:
             problem = bank.problems[conv.problem_id]
+            tools = _ToolResponder(problem)
             messages: list[ChatCompletionMessageParam] = [
                 {"role": "system", "content": render_interviewer_prompt(problem)},
+                {"role": "system", "content": tools.opening()},  # as the agent starts
                 {"role": "system", "content": OPENING},
             ]
             result.transcript.append(f"\n## {conv.id}\n")
@@ -192,16 +320,16 @@ async def _run_model(
                 if said is not None:
                     messages.append({"role": "user", "content": said})
                     result.transcript.append(f"**Candidate:** {said}\n")
-                turn = await _complete(client, model, messages, max_tokens, effort)
+                turn = await _reply(client, model, messages, max_tokens, effort, tools)
                 turn.said = said
                 result.turns.append(turn)
                 if turn.error:
                     # Later turns depend on this reply, so the rest of the conversation is void.
                     result.transcript.append(f"**Kai:** _[error: {turn.error}]_\n")
                     break
-                messages.append({"role": "assistant", "content": turn.reply})
                 flags = f"  _[{', '.join(turn.rule_breaks())}]_" if turn.rule_breaks() else ""
-                result.transcript.append(f"**Kai:** {turn.reply}{flags}\n")
+                used = "".join(f" `{c.name}({c.arguments})`" for c in turn.tool_calls)
+                result.transcript.append(f"**Kai:**{used} {turn.reply}{flags}\n")
     return result
 
 

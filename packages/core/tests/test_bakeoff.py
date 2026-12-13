@@ -33,3 +33,39 @@ def _turn(reply: str) -> Turn:
 )
 def test_voice_rule_checks(reply: str, expected: list[str]) -> None:
     assert _turn(reply).rule_breaks() == expected
+
+
+def test_tool_responder_answers_like_the_agent() -> None:
+    from interview_core.problem import Level, Problem
+    from interview_core.scripts.bakeoff_llm import _ToolCall, _ToolResponder
+
+    problem = Problem(
+        id="p",
+        level=Level.EASY,
+        title="T",
+        duration_min=35,
+        prompt="Design it",
+        rubric="r",
+        requirements_hidden=["Links can expire"],
+    )
+    tools = _ToolResponder(problem)
+    assert '"intro"' in tools.opening()
+    assert '"requirements"' in tools.answer(_ToolCall("1", "phase_done", '{"phase": "intro"}'))
+    assert "already over" in tools.answer(_ToolCall("2", "phase_done", '{"phase": "intro"}'))
+    assert "Recorded" in tools.answer(_ToolCall("3", "requirement_revealed", '{"number": 1}'))
+    assert "no hidden requirement 2" in tools.answer(
+        _ToolCall("4", "requirement_revealed", '{"number": 2}')
+    )
+    assert "Invalid arguments" in tools.answer(_ToolCall("5", "phase_done", '{"phase": "lunch"}'))
+
+
+def test_ttft_includes_the_tool_round_before_the_spoken_reply() -> None:
+    from interview_core.scripts.bakeoff_llm import _merge, _ToolCall
+
+    tool_round = Turn(None, "", None, 300.0, 100, 0, 10, tool_calls=[_ToolCall("1", "x", "{}")])
+    spoken = Turn(None, "Good, let's look at the numbers.", 250.0, 800.0, 120, 100, 20)
+    merged = _merge([tool_round, spoken])
+    assert merged.ttft_ms == 550.0  # 300 ms tool round + 250 ms to the first spoken token
+    assert merged.total_ms == 1100.0
+    assert (merged.input_tokens, merged.cached_tokens, merged.output_tokens) == (220, 100, 30)
+    assert merged.reply == "Good, let's look at the numbers." and len(merged.tool_calls) == 1
