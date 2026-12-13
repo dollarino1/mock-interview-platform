@@ -6,7 +6,7 @@ Usage: uv run python -m interview_core.scripts.export_schema <out.json>
 import json
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, TypeAdapter
 
@@ -19,6 +19,8 @@ class Contracts(BaseModel):
     """Wrapper so json-schema-to-typescript emits one file with every contract type."""
 
     data_message: DataMessage
+    data_topic: Literal["kai.data"]
+    """= messages.DATA_TOPIC, exported as a literal type so the browser's constant is checked."""
     problem: ProblemPublic
     level: Level
     create_session_request: CreateSessionRequest

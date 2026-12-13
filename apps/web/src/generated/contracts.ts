@@ -9,6 +9,7 @@ export interface Contracts {
   create_session_request: CreateSessionRequest;
   create_session_response: CreateSessionResponse;
   data_message: BoardUpdated | ChatMessage;
+  data_topic: "kai.data";
   level: Level;
   problem: ProblemPublic;
 }
@@ -41,20 +42,35 @@ export interface ProblemPublic {
  */
 export interface BoardUpdated {
   graph: DesignGraph;
+  layout: {
+    [k: string]: Point;
+  };
   rev: number;
   type: "board.updated";
   v: 1;
 }
 export interface DesignGraph {
+  /**
+   * @maxItems 60
+   */
   components: Component[];
+  /**
+   * @maxItems 120
+   */
   connections: Connection[];
-  notes: string[];
+  /**
+   * @maxItems 20
+   */
+  notes: Note[];
 }
 export interface Component {
   id: string;
   kind:
     "client" | "gateway" | "load_balancer" | "service" | "cache" | "database" | "queue" | "blob_store" | "cdn" | "box";
   label: string;
+  /**
+   * @maxItems 6
+   */
   tags: string[];
 }
 /**
@@ -64,6 +80,17 @@ export interface Connection {
   label: string;
   source: string;
   target: string;
+}
+/**
+ * Free text on the board (a `note` node). Has an id so an edit is a change, not remove+add.
+ */
+export interface Note {
+  id: string;
+  text: string;
+}
+export interface Point {
+  x: number;
+  y: number;
 }
 /**
  * Browser -> agent: the candidate typed instead of speaking.

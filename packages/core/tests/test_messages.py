@@ -1,7 +1,9 @@
 import json
+from typing import get_args
 
 import pytest
-from interview_core.messages import BoardUpdated, ChatMessage, parse_data_message
+from interview_core.messages import DATA_TOPIC, BoardUpdated, ChatMessage, parse_data_message
+from interview_core.scripts.export_schema import Contracts
 from pydantic import ValidationError
 
 
@@ -11,14 +13,25 @@ def test_board_updated_round_trip() -> None:
         "type": "board.updated",
         "rev": 3,
         "graph": {
-            "components": [{"id": "c1", "kind": "cache", "label": "Geo Index", "tags": ["TTL"]}],
+            "components": [
+                {"id": "c1", "kind": "cache", "label": "Geo Index", "tags": ["TTL"]},
+                {"id": "c2", "kind": "database", "label": "Checkins"},
+            ],
             "connections": [{"source": "c1", "target": "c2"}],
+            "notes": [{"id": "n1", "text": "geohash sharding"}],
         },
+        "layout": {"c1": {"x": 0, "y": 10.5}},
     }
     msg = parse_data_message(json.dumps(payload).encode())
     assert isinstance(msg, BoardUpdated)
     assert msg.graph.components[0].kind == "cache"
     assert msg.graph.connections[0].label == ""
+    assert msg.layout["c1"].y == 10.5
+
+
+def test_parses_text_stream_payload() -> None:
+    msg = parse_data_message('{"v": 1, "type": "chat.message", "text": "hi"}')
+    assert isinstance(msg, ChatMessage)
 
 
 def test_chat_message() -> None:
@@ -40,3 +53,8 @@ def test_chat_message() -> None:
 def test_rejects_invalid(payload: bytes) -> None:
     with pytest.raises(ValidationError):
         parse_data_message(payload)
+
+
+def test_exported_topic_matches() -> None:
+    # The browser's DATA_TOPIC constant is typed from this literal (generated contracts.ts).
+    assert get_args(Contracts.model_fields["data_topic"].annotation) == (DATA_TOPIC,)

@@ -7,6 +7,17 @@
         "graph": {
           "$ref": "#/$defs/DesignGraph"
         },
+        "layout": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Point"
+          },
+          "maxProperties": 80,
+          "propertyNames": {
+            "maxLength": 64,
+            "minLength": 1
+          },
+          "type": "object"
+        },
         "rev": {
           "minimum": 0,
           "type": "integer"
@@ -26,7 +37,8 @@
         "v",
         "type",
         "rev",
-        "graph"
+        "graph",
+        "layout"
       ],
       "title": "BoardUpdated",
       "type": "object"
@@ -63,6 +75,8 @@
       "additionalProperties": false,
       "properties": {
         "id": {
+          "maxLength": 64,
+          "minLength": 1,
           "type": "string"
         },
         "kind": {
@@ -81,12 +95,16 @@
           "type": "string"
         },
         "label": {
+          "maxLength": 60,
           "type": "string"
         },
         "tags": {
           "items": {
+            "maxLength": 30,
+            "minLength": 1,
             "type": "string"
           },
+          "maxItems": 6,
           "type": "array"
         }
       },
@@ -105,12 +123,17 @@
       "properties": {
         "label": {
           "default": "",
+          "maxLength": 60,
           "type": "string"
         },
         "source": {
+          "maxLength": 64,
+          "minLength": 1,
           "type": "string"
         },
         "target": {
+          "maxLength": 64,
+          "minLength": 1,
           "type": "string"
         }
       },
@@ -181,18 +204,21 @@
           "items": {
             "$ref": "#/$defs/Component"
           },
+          "maxItems": 60,
           "type": "array"
         },
         "connections": {
           "items": {
             "$ref": "#/$defs/Connection"
           },
+          "maxItems": 120,
           "type": "array"
         },
         "notes": {
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/Note"
           },
+          "maxItems": 20,
           "type": "array"
         }
       },
@@ -212,6 +238,44 @@
       ],
       "title": "Level",
       "type": "string"
+    },
+    "Note": {
+      "additionalProperties": false,
+      "description": "Free text on the board (a `note` node). Has an id so an edit is a change, not remove+add.",
+      "properties": {
+        "id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 300,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "text"
+      ],
+      "title": "Note",
+      "type": "object"
+    },
+    "Point": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "Point",
+      "type": "object"
     },
     "ProblemPublic": {
       "description": "The part of a problem that may be shown to the candidate.",
@@ -283,6 +347,10 @@
         }
       ]
     },
+    "data_topic": {
+      "const": "kai.data",
+      "type": "string"
+    },
     "level": {
       "$ref": "#/$defs/Level"
     },
@@ -292,6 +360,7 @@
   },
   "required": [
     "data_message",
+    "data_topic",
     "problem",
     "level",
     "create_session_request",
