@@ -8,22 +8,34 @@ from interview_core.api_schema import (
     DebriefView,
     DimensionInfo,
     RequirementOutcome,
+    SessionHistory,
+    SessionSummary,
 )
 from interview_core.debrief import Debrief
 from interview_core.dispatch import DispatchMetadata
+from sqlalchemy import select
 
+from interview_api.auth import CurrentUserDep
 from interview_api.db import DebriefRow, InterviewSession
 from interview_api.deps import ContentDep, DbDep, SettingsDep
 from interview_api.livekit_tokens import mint_candidate_token
 from interview_api.scoring_jobs import load_scoring_session
+from interview_api.usage import enforce, usage_for
 
 router = APIRouter(prefix="/api/sessions", tags=["sessions"])
+
+HISTORY_LIMIT = 50
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_session(
-    body: CreateSessionRequest, content: ContentDep, db: DbDep, settings: SettingsDep
+    body: CreateSessionRequest,
+    user: CurrentUserDep,
+    content: ContentDep,
+    db: DbDep,
+    settings: SettingsDep,
 ) -> CreateSessionResponse:
+    enforce(await usage_for(db, user.id, settings))
     if body.problem_id is None:
         candidates = content.by_level(body.level)
         if not candidates:
@@ -44,7 +56,11 @@ async def create_session(
     room = f"interview-{session_id}"
     db.add(
         InterviewSession(
-            id=session_id, problem_id=problem.id, level=problem.level, livekit_room=room
+            id=session_id,
+            user_id=user.id,
+            problem_id=problem.id,
+            level=problem.level,
+            livekit_room=room,
         )
     )
     await db.commit()
@@ -52,7 +68,7 @@ async def create_session(
     token = mint_candidate_token(
         settings,
         room=room,
-        identity=f"candidate-{session_id}",  # no auth until Phase 5
+        identity=f"candidate-{session_id}",
         dispatch=DispatchMetadata(
             session_id=session_id, problem_id=problem.id, level=problem.level
         ),
@@ -66,11 +82,43 @@ async def create_session(
     )
 
 
+@router.get("")
+async def list_sessions(
+    user: CurrentUserDep, content: ContentDep, db: DbDep, settings: SettingsDep
+) -> SessionHistory:
+    """The user's interviews, newest first (at most HISTORY_LIMIT), and their usage."""
+    rows = await db.execute(
+        select(InterviewSession, DebriefRow)
+        .outerjoin(DebriefRow, DebriefRow.session_id == InterviewSession.id)
+        .where(InterviewSession.user_id == user.id)
+        .order_by(InterviewSession.created_at.desc())
+        .limit(HISTORY_LIMIT)
+    )
+    sessions = []
+    for session, job in rows:
+        problem = content.problems.get(session.problem_id)
+        debrief = Debrief.model_validate(job.debrief) if job and job.debrief else None
+        sessions.append(
+            SessionSummary(
+                session_id=session.id,
+                created_at=session.created_at,
+                level=session.level,
+                problem_title=problem.title if problem else session.problem_id,
+                debrief_status=job.status.value if job else "not_started",
+                overall=debrief.overall if debrief else None,
+            )
+        )
+    return SessionHistory(sessions=sessions, usage=await usage_for(db, user.id, settings))
+
+
 @router.get("/{session_id}/debrief")
-async def get_debrief(session_id: uuid.UUID, content: ContentDep, db: DbDep) -> DebriefView:
-    """The debrief page polls this until `status` is done or failed. No auth until Phase 5: the
-    session id (a random UUID) is the capability."""
-    if await db.get(InterviewSession, session_id) is None:
+async def get_debrief(
+    session_id: uuid.UUID, user: CurrentUserDep, content: ContentDep, db: DbDep
+) -> DebriefView:
+    """The debrief page polls this until `status` is done or failed. Only the owner sees it;
+    anyone else gets 404, so session ids can't be probed."""
+    session = await db.get(InterviewSession, session_id)
+    if session is None or session.user_id != user.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown session")
     record = await load_scoring_session(db, session_id, content)
     problem = record.problem

@@ -96,9 +96,31 @@ def db_settings(database_url: str, tmp_path: Path) -> Settings:
     return _settings(database_url, tmp_path)
 
 
+TEST_USER_EMAIL = "candidate@example.com"
+
+
+def sign_in(client: TestClient, email: str = TEST_USER_EMAIL) -> None:
+    res = client.post("/api/auth/dev-login", json={"email": email})
+    assert res.status_code == 204, res.text
+
+
+def _reset(database_url: str) -> None:
+    asyncio.run(_execute(database_url, "TRUNCATE interview_sessions, users CASCADE"))
+
+
 @pytest.fixture
 def db_client(database_url: str, tmp_path: Path) -> Iterator[TestClient]:
-    asyncio.run(_execute(database_url, "TRUNCATE interview_sessions CASCADE"))
+    """App on the test database, signed in as TEST_USER_EMAIL (creating sessions needs a user)."""
+    _reset(database_url)
+    with TestClient(create_app(_settings(database_url, tmp_path))) as c:
+        sign_in(c)
+        yield c
+
+
+@pytest.fixture
+def anon_client(database_url: str, tmp_path: Path) -> Iterator[TestClient]:
+    """App on the test database, not signed in."""
+    _reset(database_url)
     with TestClient(create_app(_settings(database_url, tmp_path))) as c:
         yield c
 
@@ -107,13 +129,15 @@ def db_client(database_url: str, tmp_path: Path) -> Iterator[TestClient]:
 def make_db_client(
     database_url: str, tmp_path: Path
 ) -> Iterator[Callable[[AsyncOpenAI | None], TestClient]]:
-    """Like db_client, with an injected scoring LLM client (a fake, in tests)."""
-    asyncio.run(_execute(database_url, "TRUNCATE interview_sessions CASCADE"))
+    """Like db_client (signed in), with an injected scoring LLM client (a fake, in tests)."""
+    _reset(database_url)
     with ExitStack() as stack:
 
         def make(scoring_client: AsyncOpenAI | None) -> TestClient:
             app = create_app(_settings(database_url, tmp_path), scoring_client=scoring_client)
-            return stack.enter_context(TestClient(app))
+            client = stack.enter_context(TestClient(app))
+            sign_in(client)
+            return client
 
         yield make
 

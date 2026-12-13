@@ -12,7 +12,8 @@ def test_auth_config_lists_only_configured_providers(client: TestClient) -> None
     assert client.get("/api/auth/config").json() == {"providers": [], "dev_login": True}
 
 
-def test_dev_login_me_and_logout(db_client: TestClient) -> None:
+def test_dev_login_me_and_logout(anon_client: TestClient) -> None:
+    db_client = anon_client
     assert db_client.get("/api/me").status_code == 401
     res = db_client.post("/api/auth/dev-login", json={"email": "Ada@Example.com", "name": "Ada"})
     assert res.status_code == 204
