@@ -13,7 +13,8 @@ Pure logic with an injected clock: unit-tested without LiveKit.
 import logging
 from dataclasses import dataclass
 
-from interview_core.phases import Phase
+from interview_core.messages import PhaseUpdated
+from interview_core.phases import PHASE_ORDER, Phase
 from interview_core.problem import Level
 from interview_core.prompts import PhasePrompts
 
@@ -39,6 +40,18 @@ class PhaseDirector:
         self.controller = PhaseController(level, duration_min, start)
         self._prompts = PhasePrompts(level, duration_min)
         self._ended_by_signal = False
+
+    def status(self, now: float) -> PhaseUpdated:
+        """What the browser shows: phase, step and the clock."""
+        c = self.controller
+        return PhaseUpdated(
+            phase=c.phase,
+            step=PHASE_ORDER.index(c.phase) + 1,
+            steps=len(PHASE_ORDER),
+            phase_remaining_s=round(c.phase_remaining_s(now), 1),
+            session_remaining_s=round(c.remaining_s(now), 1),
+            finished=c.finished,
+        )
 
     def opening(self) -> str:
         """The [Phase] message Kai starts the interview with."""

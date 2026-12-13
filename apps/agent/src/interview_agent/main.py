@@ -16,7 +16,13 @@ from dotenv import load_dotenv
 from interview_core.content import ContentBank, load_content
 from interview_core.dispatch import AGENT_NAME, DispatchMetadata
 from interview_core.llm import CallSite, client_for, load_llm_config
-from interview_core.messages import DATA_TOPIC, BoardUpdated, ChatMessage, parse_data_message
+from interview_core.messages import (
+    AGENT_TOPIC,
+    DATA_TOPIC,
+    BoardUpdated,
+    ChatMessage,
+    parse_data_message,
+)
 from interview_core.observer import Priority, render_observer_prompt
 from interview_core.prompts import render_interviewer_prompt
 from livekit import rtc
@@ -155,6 +161,26 @@ async def entrypoint(ctx: JobContext) -> None:
 
     ctx.room.register_text_stream_handler(DATA_TOPIC, on_data)
 
+    async def publish_phase() -> None:
+        """Tell the browser the phase and the clock (timer badge, phase label)."""
+        status = phases.status(time.monotonic())
+        try:
+            # Tiny JSON: compression buys nothing and needs a newer browser client to decode.
+            await ctx.room.local_participant.send_text(
+                status.model_dump_json(), topic=AGENT_TOPIC, compress=False
+            )
+        except Exception:
+            # The timer is a display: a failed send must never break the interview.
+            log.warning("could not publish phase status", exc_info=True)
+
+    def on_participant_connected(_: rtc.RemoteParticipant) -> None:
+        # A reloaded browser has lost the clock: resend it, like the board is resent to the agent.
+        task = asyncio.create_task(publish_phase())
+        background.add(task)
+        task.add_done_callback(background.discard)
+
+    ctx.room.on("participant_connected", on_participant_connected)
+
     async def end_interview(closing: str | None) -> None:
         """Say goodbye (unless Kai already did) once the candidate pauses, then end the job."""
         deadline = time.monotonic() + FINISH_GRACE_S
@@ -178,6 +204,7 @@ async def entrypoint(ctx: JobContext) -> None:
         then replies Kai owes (catch-up after drawing, a forced transition), then a high-priority
         observation. Owed replies and observations wait until the candidate stops talking and
         drawing."""
+        shown = (phases.controller.phase, phases.controller.finished)  # sent after session start
         while True:
             await asyncio.sleep(0.5)
             now = time.monotonic()
@@ -187,9 +214,14 @@ async def entrypoint(ctx: JobContext) -> None:
                     await kai.add_context(directive.context)
                 if directive.owe is not None:
                     policy.owe(directive.owe)
-                if directive.finish is not None or directive.end:
-                    await end_interview(directive.finish)
-                    return
+            # Phase changes come from tick() or from Kai's phase_done tool: compare, don't track.
+            current = (phases.controller.phase, phases.controller.finished)
+            if current != shown:
+                shown = current
+                await publish_phase()
+            if directive is not None and (directive.finish is not None or directive.end):
+                await end_interview(directive.finish)
+                return
             if policy.owed_due(now):
                 # One interjection, not two: a pending observation rides along as the note.
                 policy.spoke_proactively(now)
@@ -236,6 +268,7 @@ async def entrypoint(ctx: JobContext) -> None:
         room=ctx.room,
         record=False,
     )
+    await publish_phase()
     session.generate_reply(instructions="Open the interview as described under Opening.")
 
 

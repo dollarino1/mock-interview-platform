@@ -59,3 +59,12 @@ def test_ending_wrap_up_by_tool_makes_that_reply_the_goodbye() -> None:
     assert "goodbye" in answer
     assert d.tick(1961) == Directive(end=True)
     assert d.tick(1962) is None
+
+
+def test_status_for_the_browser() -> None:
+    d = _director()
+    d.phase_done(Phase.INTRO, 10)  # requirements from t=10, budget 300 s
+    s = d.status(100)
+    assert (s.phase, s.step, s.steps) == (Phase.REQUIREMENTS, 2, 6)
+    assert s.phase_remaining_s == 210 and s.session_remaining_s == 2000 and not s.finished
+    assert d.status(400).phase_remaining_s == 0  # over budget, not negative

@@ -62,6 +62,10 @@ class PhaseController:
     def phase_elapsed_s(self, now: float) -> float:
         return now - self._phase_start
 
+    def phase_remaining_s(self, now: float) -> float:
+        """Soft budget left in the current phase (0 once it runs over)."""
+        return max(0.0, self._budget_s() - self.phase_elapsed_s(now))
+
     def _budget_s(self) -> float:
         """This phase's budget. The deep dive gets whatever is left before the wrap-up deadline."""
         if self.phase is Phase.DEEP_DIVE:
