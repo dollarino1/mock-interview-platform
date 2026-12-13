@@ -74,7 +74,7 @@ async def oauth_callback(
         name=profile.name,
         avatar_url=profile.avatar_url,
     )
-    sign_in(request, user)
+    await sign_in(request, db, user)
     return RedirectResponse(home, status.HTTP_303_SEE_OTHER)
 
 
@@ -92,7 +92,7 @@ async def dev_login(
     user = await find_or_create_user(
         db, provider="dev", subject=body.email.lower(), email=body.email, name=body.name
     )
-    sign_in(request, user)
+    await sign_in(request, db, user)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

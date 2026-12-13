@@ -58,9 +58,42 @@ def test_level_mismatch_is_422(db_client: TestClient) -> None:
     assert "is easy, not hard" in res.json()["detail"]
 
 
-def test_starting_an_interview_needs_sign_in(anon_client: TestClient) -> None:
-    assert anon_client.post("/api/sessions", json={"level": "easy"}).status_code == 401
-    assert anon_client.get("/api/sessions").status_code == 401
+def test_a_guest_gets_one_free_interview_then_is_asked_to_sign_in(
+    anon_client: TestClient,
+) -> None:
+    assert anon_client.get("/api/sessions").status_code == 401  # no cookie yet: nothing to list
+    res = anon_client.post("/api/sessions", json={"level": "easy"})
+    assert res.status_code == 201
+    trial = res.json()["session_id"]
+    me = anon_client.get("/api/me").json()
+    assert me["is_guest"] and me["email"] is None
+    assert anon_client.get(f"/api/sessions/{trial}/debrief").status_code == 200  # theirs
+
+    again = anon_client.post("/api/sessions", json={"level": "easy"})
+    assert again.status_code == 403 and "Sign in" in again.json()["detail"]
+    history = anon_client.get("/api/sessions").json()
+    assert history["usage"] == {**history["usage"], "sessions": 1, "session_limit": 1}
+
+    # Signing up keeps the trial: it moves to the real account, and the guest is gone.
+    anon_client.post("/api/auth/dev-login", json={"email": "convert@example.com"})
+    me = anon_client.get("/api/me").json()
+    assert not me["is_guest"] and me["email"] == "convert@example.com"
+    assert [s["session_id"] for s in anon_client.get("/api/sessions").json()["sessions"]] == [trial]
+    assert anon_client.post("/api/sessions", json={"level": "easy"}).status_code == 201
+
+
+def test_free_interviews_are_capped_per_network(db_settings: Settings) -> None:
+    settings = db_settings.model_copy(update={"guest_sessions_per_ip_per_day": 2})
+    with TestClient(create_app(settings)) as c:
+        for _ in range(2):  # a new guest each time, as if cookies were cleared
+            c.cookies.clear()
+            assert c.post("/api/sessions", json={"level": "easy"}).status_code == 201
+        c.cookies.clear()
+        res = c.post("/api/sessions", json={"level": "easy"})
+        assert res.status_code == 429 and "network" in res.json()["detail"]
+        # Signed-in users aren't affected by the guest limit.
+        c.post("/api/auth/dev-login", json={"email": "member@example.com"})
+        assert c.post("/api/sessions", json={"level": "easy"}).status_code == 201
 
 
 def test_history_is_per_user_and_debriefs_are_owner_only(db_client: TestClient) -> None:

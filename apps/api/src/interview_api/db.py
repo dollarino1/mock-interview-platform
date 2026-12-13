@@ -54,8 +54,11 @@ class UserRow(Base):
     __tablename__ = "users"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    email: Mapped[str] = mapped_column(String(320), unique=True)
-    """Verified email from the provider; links a GitHub and a Google login to one user."""
+    email: Mapped[str | None] = mapped_column(String(320), unique=True)
+    """Verified email from the provider; links a GitHub and a Google login to one user. None for
+    guests (unique still holds: Postgres allows many NULLs)."""
+    is_guest: Mapped[bool] = mapped_column(default=False, server_default="false")
+    """Created by starting an interview without signing in; merged into the real user on sign-in."""
     name: Mapped[str] = mapped_column(String(200), default="")
     avatar_url: Mapped[str | None] = mapped_column(String(500))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -76,10 +79,15 @@ class UserIdentityRow(Base):
 class InterviewSession(Base):
     __tablename__ = "interview_sessions"
     # History (newest first) and the 24 h usage caps both read by user and time.
-    __table_args__ = (Index("ix_interview_sessions_user_created", "user_id", "created_at"),)
+    __table_args__ = (
+        Index("ix_interview_sessions_user_created", "user_id", "created_at"),
+        Index("ix_interview_sessions_ip_created", "client_ip_hash", "created_at"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    client_ip_hash: Mapped[str | None] = mapped_column(String(64))
+    """HMAC of the client IP (never the IP itself): limits guest trials per network."""
     """None for sessions created before sign-in existed."""
     problem_id: Mapped[str] = mapped_column(String(100))
     level: Mapped[Level] = mapped_column(_str_enum(Level, "level"))

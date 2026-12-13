@@ -37,6 +37,12 @@ class Settings(BaseSettings):
     """POST /api/auth/dev-login signs in by email with no provider. Local development and tests
     only: never enable it where the API is reachable by others."""
 
+    # --- guests: one free interview without signing in ---
+    guest_session_limit: int = 1
+    """Interviews a guest may start before being asked to sign in (lifetime of the guest)."""
+    guest_sessions_per_ip_per_day: int = 3
+    """New guest interviews per network per 24 h: clearing cookies doesn't mint free interviews."""
+
     # --- usage caps (per user, rolling 24 h) ---
     daily_session_limit: int = 5
     daily_cost_limit_usd: float = 1.0

@@ -1,7 +1,7 @@
 import random
 import uuid
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from interview_core.api_schema import (
     CreateSessionRequest,
     CreateSessionResponse,
@@ -15,12 +15,18 @@ from interview_core.debrief import Debrief
 from interview_core.dispatch import DispatchMetadata
 from sqlalchemy import select
 
-from interview_api.auth import CurrentUserDep
+from interview_api.auth import (
+    CurrentUserDep,
+    OptionalUserDep,
+    client_ip_hash,
+    create_guest,
+    sign_in,
+)
 from interview_api.db import DebriefRow, InterviewSession
 from interview_api.deps import ContentDep, DbDep, SettingsDep
 from interview_api.livekit_tokens import mint_candidate_token
 from interview_api.scoring_jobs import load_scoring_session
-from interview_api.usage import enforce, usage_for
+from interview_api.usage import enforce, enforce_guest_network_limit, usage_for
 
 router = APIRouter(prefix="/api/sessions", tags=["sessions"])
 
@@ -30,12 +36,21 @@ HISTORY_LIMIT = 50
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_session(
     body: CreateSessionRequest,
-    user: CurrentUserDep,
+    request: Request,
+    signed_in: OptionalUserDep,
     content: ContentDep,
     db: DbDep,
     settings: SettingsDep,
 ) -> CreateSessionResponse:
-    enforce(await usage_for(db, user.id, settings))
+    """Anyone can start one interview: without a sign-in, the browser becomes a guest."""
+    ip_hash = client_ip_hash(request, settings.session_secret.get_secret_value())
+    if signed_in is None or signed_in.is_guest:
+        await enforce_guest_network_limit(db, ip_hash, settings)
+    user = signed_in
+    if user is None:
+        user = await create_guest(db)
+        await sign_in(request, db, user)
+    enforce(await usage_for(db, user, settings), user)
     if body.problem_id is None:
         candidates = content.by_level(body.level)
         if not candidates:
@@ -58,6 +73,7 @@ async def create_session(
         InterviewSession(
             id=session_id,
             user_id=user.id,
+            client_ip_hash=ip_hash,
             problem_id=problem.id,
             level=problem.level,
             livekit_room=room,
@@ -108,7 +124,7 @@ async def list_sessions(
                 overall=debrief.overall if debrief else None,
             )
         )
-    return SessionHistory(sessions=sessions, usage=await usage_for(db, user.id, settings))
+    return SessionHistory(sessions=sessions, usage=await usage_for(db, user, settings))
 
 
 @router.get("/{session_id}/debrief")
