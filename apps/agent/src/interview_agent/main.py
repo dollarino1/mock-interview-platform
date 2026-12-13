@@ -99,7 +99,9 @@ async def entrypoint(ctx: JobContext) -> None:
     policy = TurnPolicy(problem.level)
     phases = PhaseDirector(problem.level, problem.duration_min, start=time.monotonic())
     requirements = RevealedRequirements(
-        problem.requirements_hidden, level_policy(problem.level).reveal_requirements
+        problem.requirements_hidden,
+        level_policy(problem.level).reveal_requirements,
+        start=time.monotonic(),
     )
     observer = ObserverRunner(
         client=observer_client,
@@ -236,6 +238,9 @@ async def entrypoint(ctx: JobContext) -> None:
             if requirements.count != shown_requirements:
                 shown_requirements = requirements.count
                 await publish(requirements.status())
+            # Timeline and reveals go to the API with the next batch (debrief, Phase 4).
+            recorder.add_phase_events(phases.drain_timeline())
+            recorder.add_requirements(requirements.drain_new(recorder.ms_at))
             if policy.stuck(now):
                 policy.owe(HINT)  # an owed reply: duplicates collapse, said at the next pause
             if directive is not None and (directive.finish is not None or directive.end):

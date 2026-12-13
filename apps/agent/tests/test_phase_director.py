@@ -68,3 +68,27 @@ def test_status_for_the_browser() -> None:
     assert (s.phase, s.step, s.steps) == (Phase.REQUIREMENTS, 2, 6)
     assert s.phase_remaining_s == 210 and s.session_remaining_s == 2000 and not s.finished
     assert d.status(400).phase_remaining_s == 0  # over budget, not negative
+
+
+def test_timeline_records_start_changes_and_finish_but_not_nudges() -> None:
+    d = _director()
+    d.phase_done(Phase.INTRO, 5)  # signal
+    d.tick(5 + 240)  # nudge in requirements: not a timeline entry
+    d.tick(5 + 360)  # requirements forced at 120%
+    entries = d.drain_timeline()
+    assert [(e.phase, e.event, e.reason, e.at) for e in entries] == [
+        (Phase.INTRO, "start", "start", 0),
+        (Phase.REQUIREMENTS, "advance", "signal", 5),
+        (Phase.ESTIMATION, "advance", "time", 365),
+    ]
+    assert d.drain_timeline() == []
+    d.tick(1860)  # wrap-up deadline
+    t = 1860.0
+    while not d.controller.finished:
+        t += 1
+        d.tick(t)
+    assert [(e.event, e.reason) for e in d.drain_timeline()] == [
+        ("advance", "deadline"),
+        # Wrap-up's own 120% (1860 + 288 s) would land after the session end (2100 s): the end wins.
+        ("finish", "deadline"),
+    ]

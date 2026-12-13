@@ -12,13 +12,14 @@ Pure logic with an injected clock: unit-tested without LiveKit.
 
 import logging
 from dataclasses import dataclass
+from typing import Literal
 
 from interview_core.messages import PhaseUpdated
 from interview_core.phases import PHASE_ORDER, Phase
 from interview_core.problem import Level
 from interview_core.prompts import PhasePrompts
 
-from interview_agent.phase_controller import PhaseController
+from interview_agent.phase_controller import PhaseController, PhaseEvent
 
 log = logging.getLogger("interview_agent.phases")
 
@@ -35,11 +36,32 @@ class Directive:
     """Kai already said goodbye (it ended wrap-up itself): end once it stops speaking."""
 
 
+@dataclass(frozen=True)
+class TimelineEntry:
+    """One step of the phase timeline, for the debrief (records.PhaseRecord)."""
+
+    phase: Phase
+    event: Literal["start", "advance", "finish"]
+    reason: Literal["start", "time", "signal", "deadline"]
+    at: float
+    """Monotonic seconds, like every clock passed in."""
+
+
 class PhaseDirector:
     def __init__(self, level: Level, duration_min: float, start: float) -> None:
         self.controller = PhaseController(level, duration_min, start)
         self._prompts = PhasePrompts(level, duration_min)
         self._ended_by_signal = False
+        self._timeline = [TimelineEntry(self.controller.phase, "start", "start", start)]
+
+    def drain_timeline(self) -> list[TimelineEntry]:
+        """Timeline entries since the last call (the recorder ships them to the API)."""
+        entries, self._timeline = self._timeline, []
+        return entries
+
+    def _log(self, event: PhaseEvent, now: float) -> None:
+        if event.kind != "nudge":
+            self._timeline.append(TimelineEntry(event.phase, event.kind, event.reason, now))
 
     def status(self, now: float) -> PhaseUpdated:
         """What the browser shows: phase, step and the clock."""
@@ -66,6 +88,7 @@ class PhaseDirector:
         if event is None:
             return self._prompts.not_yet(phase)
         log.info("phase %s -> %s (signal)", phase, event.phase)
+        self._log(event, now)
         if event.kind == "finish":
             # The model speaks right after this tool result: let that reply be the goodbye.
             self._ended_by_signal = True
@@ -81,6 +104,7 @@ class PhaseDirector:
         if event is None:
             return None
         log.info("phase event %s %s (%s)", event.kind, event.phase, event.reason)
+        self._log(event, now)
         match event.kind:
             case "nudge":
                 return Directive(context=self._prompts.nudge(event.phase))

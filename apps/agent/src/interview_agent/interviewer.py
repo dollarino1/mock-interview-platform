@@ -73,7 +73,8 @@ class Interviewer(Agent):
     @function_tool(raw_schema=REQUIREMENT_REVEALED.raw_schema())
     async def requirement_revealed(self, raw_arguments: dict[str, object]) -> str:
         args = RequirementRevealedArgs.model_validate(raw_arguments)
-        return self._requirements.reveal(args.number)  # the browser is updated by steer()
+        # The browser and the session records are updated from steer().
+        return self._requirements.reveal(args.number, time.monotonic())
 
     async def add_context(self, text: str) -> None:
         """Append a system message ([Phase], [Board]) to the kept history, never the prompt."""

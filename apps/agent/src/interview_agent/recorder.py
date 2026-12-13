@@ -21,6 +21,8 @@ from interview_core.observer import TranscriptLine
 from interview_core.records import (
     BoardRevision,
     ObservationRecord,
+    PhaseRecord,
+    RequirementRecord,
     SessionRecords,
     TranscriptSegment,
     TurnLatency,
@@ -29,12 +31,14 @@ from livekit.agents import ConversationItemAddedEvent, MetricsCollectedEvent, ll
 from livekit.agents.metrics import LLMMetrics
 
 from interview_agent.observations import Queued
+from interview_agent.phase_director import TimelineEntry
 
 log = logging.getLogger("interview_agent.recorder")
 
 FLUSH_INTERVAL_S = 5.0
 MAX_PENDING = 500  # per record type; beyond this (API down for long) drop the oldest
 MAX_PENDING_BOARD = 100  # = SessionRecords limits for the bulky types
+MAX_PENDING_PHASES = 50  # = SessionRecords limits for phases and requirements
 RECENT_TRANSCRIPT_S = 120.0
 
 
@@ -57,6 +61,8 @@ class _Pending:
     transcript: list[TranscriptSegment] = field(default_factory=list)
     board_revisions: list[BoardRevision] = field(default_factory=list)
     observations: dict[uuid.UUID, ObservationRecord] = field(default_factory=dict)
+    phases: list[PhaseRecord] = field(default_factory=list)
+    requirements: list[RequirementRecord] = field(default_factory=list)
 
     def batch(self) -> SessionRecords:
         return SessionRecords(
@@ -65,6 +71,8 @@ class _Pending:
             transcript=self.transcript[-MAX_PENDING:],
             board_revisions=self.board_revisions[-MAX_PENDING_BOARD:],
             observations=list(self.observations.values())[-MAX_PENDING_BOARD:],
+            phases=self.phases[-MAX_PENDING_PHASES:],
+            requirements=self.requirements[-MAX_PENDING_PHASES:],
         )
 
     def merge_older(self, older: "_Pending") -> None:
@@ -75,6 +83,8 @@ class _Pending:
         self.board_revisions = (older.board_revisions + self.board_revisions)[-MAX_PENDING_BOARD:]
         # A newer version of the same observation (now marked used) wins over the failed one.
         self.observations = {**older.observations, **self.observations}
+        self.phases = (older.phases + self.phases)[-MAX_PENDING_PHASES:]
+        self.requirements = (older.requirements + self.requirements)[-MAX_PENDING_PHASES:]
 
 
 class SessionRecorder:
@@ -99,12 +109,17 @@ class SessionRecorder:
         self._pending = _Pending()
         self._turn_seq = 0
         self._transcript_seq = 0
+        self._phase_seq = 0
         self._user_metrics: llm.MetricsReport | None = None
         self._recent: deque[tuple[float, TranscriptLine]] = deque()
         self._task: asyncio.Task[None] | None = None
 
     def now_ms(self) -> int:
-        return int((time.monotonic() - self._t0) * 1000)
+        return self.ms_at(time.monotonic())
+
+    def ms_at(self, t: float) -> int:
+        """Session milliseconds for a monotonic time (clamped at 0: times before the recorder)."""
+        return max(0, int((t - self._t0) * 1000))
 
     # --- session event handlers (sync: called from the session's event emitter) ---
 
@@ -210,6 +225,22 @@ class SessionRecorder:
             used_ms=self.now_ms() if used else None,
             used_how=used,
         )
+
+    def add_phase_events(self, entries: list[TimelineEntry]) -> None:
+        for e in entries:
+            self._pending.phases.append(
+                PhaseRecord(
+                    seq=self._phase_seq,
+                    phase=e.phase,
+                    event=e.event,
+                    reason=e.reason,
+                    at_ms=self.ms_at(e.at),
+                )
+            )
+            self._phase_seq += 1
+
+    def add_requirements(self, records: list[RequirementRecord]) -> None:
+        self._pending.requirements.extend(records)
 
     # --- lifecycle ---
 
