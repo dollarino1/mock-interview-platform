@@ -15,6 +15,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Board } from "./board/Board";
 import { DATA_TOPIC } from "./board/usePublishBoard";
 import type { ChatMessage, CreateSessionResponse, ProblemPublic } from "./generated/contracts";
+import { type PhaseClock, phaseLabel, useNow, usePhase } from "./usePhase";
 
 /** Within this distance of the bottom, the captions keep following new lines. */
 const PIN_SLACK_PX = 40;
@@ -67,8 +68,12 @@ export function Interview({
   );
 }
 
+type Tab = "whiteboard" | "requirements";
+
 function CallScreen({ problem }: { problem: ProblemPublic }) {
   const { agent } = useVoiceAssistant();
+  const clock = usePhase();
+  const [tab, setTab] = useState<Tab>("whiteboard");
   return (
     <>
       <header className="z-30 flex h-[60px] shrink-0 items-center justify-between gap-4 border-b border-hairline bg-page px-5">
@@ -76,8 +81,26 @@ function CallScreen({ problem }: { problem: ProblemPublic }) {
           <span className="text-lg font-bold tracking-tight">System Design Mock</span>
           <span className="h-5 w-px bg-hairline" />
           <span className="truncate text-[15px] font-bold">{problem.title}</span>
-          <Timer durationMin={problem.duration_min} />
+          <Timer durationMin={problem.duration_min} clock={clock} />
         </div>
+        <nav
+          className="flex items-center gap-1.5 rounded-pill border border-hairline bg-card p-1"
+          aria-label="Workspace views"
+        >
+          {(["whiteboard", "requirements"] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setTab(t)}
+              aria-pressed={tab === t}
+              className={`rounded-pill px-3.5 py-1.5 text-sm transition-colors ${
+                tab === t ? "bg-surface font-bold text-ink" : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              {t === "whiteboard" ? "Whiteboard" : "Requirements"}
+            </button>
+          ))}
+        </nav>
         <div className="flex items-center gap-2.5">
           <StartAudio
             label="Click to hear Kai"
@@ -90,27 +113,86 @@ function CallScreen({ problem }: { problem: ProblemPublic }) {
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <Board agentIdentity={agent?.identity} overlay={<PromptChip problem={problem} />} />
+        <Board
+          agentIdentity={agent?.identity}
+          overlay={
+            tab === "requirements" ? (
+              <RequirementsPanel problem={problem} />
+            ) : (
+              <PromptChip problem={problem} />
+            )
+          }
+        />
         <KaiPanel />
       </div>
     </>
   );
 }
 
-function Timer({ durationMin }: { durationMin: number }) {
-  const [start] = useState(() => Date.now());
-  const [now, setNow] = useState(start);
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, []);
-  const s = Math.floor((now - start) / 1000);
-  const mmss = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+function mmss(seconds: number): string {
+  const s = Math.max(0, Math.ceil(seconds));
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/**
+ * Session countdown and current phase, driven by Kai's `phase.updated` messages. Until Kai's first
+ * update the full duration is shown, paused. The dot turns yellow when a phase runs over its soft
+ * budget (Kai will move on shortly).
+ */
+function Timer({ durationMin, clock }: { durationMin: number; clock: PhaseClock | null }) {
+  const now = useNow();
+  let text = `${durationMin}:00`;
+  let dot = "bg-ink-subtle";
+  let title = "Starts when Kai joins";
+  if (clock?.finished) {
+    text = "Time's up";
+    title = "The interview is over";
+  } else if (clock) {
+    const elapsed = (now - clock.receivedAt) / 1000;
+    text = `${phaseLabel(clock.phase)} · ${mmss(clock.session_remaining_s - elapsed)}`;
+    const over = clock.phase_remaining_s - elapsed <= 0;
+    dot = over ? "bg-geo-yellow" : "bg-geo-green";
+    title = `Step ${clock.step} of ${clock.steps}${over ? " · over its time, moving on soon" : ""}`;
+  }
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-pill border border-line bg-card px-2.5 py-1 font-mono text-xs text-ink-eyebrow">
-      <span className="h-[7px] w-[7px] rounded-full bg-geo-green" />
-      {mmss} / {durationMin}:00
+    <span
+      className="inline-flex shrink-0 items-center gap-1.5 rounded-pill border border-line bg-card px-2.5 py-1 font-mono text-xs text-ink-eyebrow"
+      title={title}
+      role="timer"
+    >
+      <span className={`h-[7px] w-[7px] rounded-full ${dot}`} />
+      {text}
     </span>
+  );
+}
+
+/** Requirements tab: the scale and constraints the candidate knows so far (docs/DESIGN.md). */
+function RequirementsPanel({ problem }: { problem: ProblemPublic }) {
+  const scale = Object.entries(problem.scale);
+  return (
+    <div className="absolute top-5 left-5 z-[5] w-[340px] rounded-panel border border-line bg-panel p-4">
+      <p className="font-mono text-[11px] tracking-[0.3px] text-ink-eyebrow uppercase">
+        Scale &amp; Constraints
+      </p>
+      {scale.length > 0 ? (
+        <ul className="mt-2.5 flex flex-col gap-2">
+          {scale.map(([k, v]) => (
+            <li
+              key={k}
+              className="flex items-center justify-between gap-3 rounded-sm border border-hairline bg-card px-2.5 py-2 text-[13px]"
+            >
+              <span>{k.replaceAll("_", " ")}</span>
+              <span className="font-mono text-[11px] text-geo-green">{v}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-2.5 text-[13px] leading-[18px] text-ink-muted">
+          No numbers given at this level. Ask Kai about scale and constraints; what you learn is
+          yours to note on the board.
+        </p>
+      )}
+    </div>
   );
 }
 
