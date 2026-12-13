@@ -112,3 +112,44 @@
       - {source: lb, target: svc}
       - {source: svc, target: db}
   expect: quiet
+
+# From a live session (2026-12-13): the observer flagged each box the moment it was drawn, before
+# the candidate had wired it up. Work in progress must stay quiet.
+- id: new-gateway-not-yet-wired-is-quiet
+  problem_id: url-shortener
+  transcript:
+    - {speaker: candidate, text: "Probably I start with a client, and then an API gateway in front of everything."}
+  before:
+    components:
+      - {id: client, kind: client, label: Client}
+    connections: []
+  after:
+    components:
+      - {id: client, kind: client, label: Client}
+      - {id: gw, kind: gateway, label: API Gateway}
+    connections:
+      - {source: client, target: gw}
+  expect: quiet
+
+- id: new-db-not-yet-connected-is-quiet
+  problem_id: url-shortener
+  transcript:
+    - {speaker: candidate, text: "And we need somewhere to store the mappings, probably just Postgres."}
+  before:
+    components:
+      - {id: client, kind: client, label: Client}
+      - {id: gw, kind: gateway, label: API Gateway}
+      - {id: svc, kind: service, label: Shortening service}
+    connections:
+      - {source: client, target: gw}
+      - {source: gw, target: svc}
+  after:
+    components:
+      - {id: client, kind: client, label: Client}
+      - {id: gw, kind: gateway, label: API Gateway}
+      - {id: svc, kind: service, label: Shortening service}
+      - {id: db, kind: database, label: Links DB, tags: [Postgres]}
+    connections:
+      - {source: client, target: gw}
+      - {source: gw, target: svc}
+  expect: quiet

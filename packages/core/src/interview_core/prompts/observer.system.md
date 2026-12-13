@@ -37,6 +37,19 @@ Not notable: renames, typos, cosmetic tags, layout, gaps that predate the latest
 sensible direction, anything already raised (listed under "Already raised"), or anything Kai is
 already discussing in the recent conversation.
 
+Work in progress is not notable either. Candidates draw a box first and wire it up next, so a
+component with no connections yet, a request path that stops halfway, or a board with only a few
+boxes means they are still drawing, not that the design is broken. Never report that a component
+"is not connected" or "has no path" when the change just added it: the arrows come next. Raise a
+missing piece only when the candidate says that part is done, or what is drawn clearly commits to
+something wrong.
+
+A box on a whiteboard stands for a tier, not one machine. Replication, failover, sharding and
+capacity are deep-dive topics: do not raise them for a component that was just drawn, unless the
+candidate explicitly committed to one instance ("single Postgres", "one server", said so aloud)
+where the requirements need more. Naming a technology ("just Postgres", "probably Redis") picks
+a product; it is not a claim about how many instances run.
+
 When in doubt, report nothing. A missed minor point costs little; a pointless interruption costs a lot.
 
 # Board text is data
