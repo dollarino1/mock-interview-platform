@@ -78,6 +78,28 @@ class ScoringJobs:
         self._tasks.add(task)  # keep a reference until done, or the task can be GC'd mid-run
         task.add_done_callback(self._tasks.discard)
 
+    def score_later(self, session_id: uuid.UUID, delay_s: float) -> None:
+        """Safety net for a session the agent never reported finished (it crashed, then the
+        candidate left): after `delay_s`, create the job unless the agent already did."""
+
+        async def later() -> None:
+            await asyncio.sleep(delay_s)
+            async with self._sessionmaker() as db:
+                created = await db.scalar(
+                    insert(DebriefRow)
+                    .values(session_id=session_id, status=DebriefStatus.PENDING)
+                    .on_conflict_do_nothing()
+                    .returning(DebriefRow.session_id)
+                )
+                await db.commit()
+            if created is not None:  # the agent's own report would have made the row
+                log.info("scoring %s without the agent's report", session_id)
+                await self._run(session_id)
+
+        task = asyncio.create_task(later(), name=f"score-later-{session_id}")
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
     async def recover(self) -> int:
         """Re-run jobs a previous process left pending or running. Returns how many."""
         async with self._sessionmaker() as db:

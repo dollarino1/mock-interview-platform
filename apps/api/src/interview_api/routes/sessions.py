@@ -1,7 +1,8 @@
 import random
 import uuid
+from datetime import UTC, datetime
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, HTTPException, Request, Response, status
 from interview_core.api_schema import (
     CreateSessionRequest,
     CreateSessionResponse,
@@ -14,7 +15,9 @@ from interview_core.api_schema import (
 from interview_core.debrief import Debrief
 from interview_core.dispatch import DispatchMetadata
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from interview_api.agent_dispatch import AgentDispatcher
 from interview_api.auth import (
     CurrentUserDep,
     OptionalUserDep,
@@ -22,8 +25,8 @@ from interview_api.auth import (
     create_guest,
     sign_in,
 )
-from interview_api.db import DebriefRow, InterviewSession
-from interview_api.deps import ContentDep, DbDep, SettingsDep
+from interview_api.db import DebriefRow, InterviewSession, SessionStatus, UserRow
+from interview_api.deps import ContentDep, DbDep, ScoringDep, SettingsDep
 from interview_api.livekit_tokens import mint_candidate_token
 from interview_api.scoring_jobs import load_scoring_session
 from interview_api.usage import enforce, enforce_guest_network_limit, usage_for
@@ -31,6 +34,7 @@ from interview_api.usage import enforce, enforce_guest_network_limit, usage_for
 router = APIRouter(prefix="/api/sessions", tags=["sessions"])
 
 HISTORY_LIMIT = 50
+MAX_AGENT_DISPATCHES = 3
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -160,3 +164,54 @@ async def get_debrief(
         boards=list(record.boards),
         phases=list(record.phases),
     )
+
+
+async def _owned(db: AsyncSession, session_id: uuid.UUID, user: UserRow) -> InterviewSession:
+    session = await db.get(InterviewSession, session_id)
+    if session is None or session.user_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown session")
+    return session
+
+
+@router.post("/{session_id}/agent", status_code=status.HTTP_202_ACCEPTED)
+async def replace_agent(
+    session_id: uuid.UUID, request: Request, user: CurrentUserDep, db: DbDep
+) -> Response:
+    """Kai dropped out of a running interview: send a replacement that picks up where it left
+    off (DispatchMetadata.resume). Capped per session: each agent is a paid LLM pipeline."""
+    session = await _owned(db, session_id, user)
+    if session.status == SessionStatus.ENDED:
+        raise HTTPException(status.HTTP_409_CONFLICT, "the interview has ended")
+    if session.agent_dispatches >= MAX_AGENT_DISPATCHES:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS, "Kai couldn't reconnect. Please end the interview."
+        )
+    session.agent_dispatches += 1
+    await db.commit()
+    dispatcher: AgentDispatcher = request.app.state.dispatcher
+    await dispatcher.dispatch(
+        room=session.livekit_room,
+        metadata=DispatchMetadata(
+            session_id=session.id, problem_id=session.problem_id, level=session.level, resume=True
+        ),
+    )
+    return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+@router.post("/{session_id}/end", status_code=status.HTTP_202_ACCEPTED)
+async def end_session(
+    session_id: uuid.UUID,
+    user: CurrentUserDep,
+    db: DbDep,
+    scoring: ScoringDep,
+    settings: SettingsDep,
+) -> Response:
+    """The candidate pressed End. Normally the agent reports the session finished right after its
+    final flush; if it never does (it crashed), scoring starts after a grace period anyway."""
+    session = await _owned(db, session_id, user)
+    if session.status != SessionStatus.ENDED:
+        session.status = SessionStatus.ENDED
+        session.ended_at = datetime.now(UTC)
+        await db.commit()
+    scoring.score_later(session.id, settings.end_grace_s)
+    return Response(status_code=status.HTTP_202_ACCEPTED)

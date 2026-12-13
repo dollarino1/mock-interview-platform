@@ -7,8 +7,13 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from interview_core.records import SessionRecords
-from sqlalchemy import func
+from interview_core.records import (
+    PhaseRecord,
+    SessionRecords,
+    SessionState,
+    TranscriptSegment,
+)
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -56,8 +61,13 @@ async def _insert_new(db: AsyncSession, table: type[Base], rows: list[dict[str, 
 async def ingest_records(
     session_id: uuid.UUID, batch: SessionRecords, db: DbDep, llm_config: LLMConfigDep
 ) -> Response:
-    if await db.get(InterviewSession, session_id) is None:
+    session = await db.get(InterviewSession, session_id)
+    if session is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown session")
+    if session.started_at is None:
+        # The agent flushes within seconds of joining: the session clock's wall-time anchor,
+        # used to tell a replacement agent how far into the interview it is.
+        session.started_at = datetime.now(UTC)
 
     def rows(records: list[Any]) -> list[dict[str, Any]]:
         return [{**r.model_dump(), "session_id": session_id} for r in records]
@@ -116,3 +126,31 @@ async def session_finished(session_id: uuid.UUID, db: DbDep, scoring: ScoringDep
     await db.commit()
     scoring.enqueue(session_id)
     return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+@router.get("/sessions/{session_id}/state")
+async def session_state(session_id: uuid.UUID, db: DbDep) -> SessionState:
+    """For a replacement agent: what has happened so far, and how far into the session we are."""
+    session = await db.get(InterviewSession, session_id)
+    if session is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown session")
+    elapsed = datetime.now(UTC) - session.started_at if session.started_at else None
+
+    async def all_of[R](model: type[R], key: Any, order: Any) -> list[R]:
+        rows = await db.scalars(select(model).where(key == session_id).order_by(order))
+        return list(rows)
+
+    T, P, R = TranscriptSegmentRow, PhaseEventRow, RevealedRequirementRow
+    transcript = await all_of(T, T.session_id, T.seq)
+    phases = await all_of(P, P.session_id, P.seq)
+    revealed = await all_of(R, R.session_id, R.number)
+    last_turn = await db.scalar(
+        select(func.max(TurnLatencyRow.seq)).where(TurnLatencyRow.session_id == session_id)
+    )
+    return SessionState(
+        elapsed_ms=int(elapsed.total_seconds() * 1000) if elapsed else 0,
+        transcript=[TranscriptSegment.model_validate(r, from_attributes=True) for r in transcript],
+        phases=[PhaseRecord.model_validate(r, from_attributes=True) for r in phases],
+        revealed=[r.number for r in revealed],
+        next_turn_seq=(last_turn + 1) if last_turn is not None else 0,
+    )

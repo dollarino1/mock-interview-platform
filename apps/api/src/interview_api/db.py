@@ -87,6 +87,8 @@ class InterviewSession(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     client_ip_hash: Mapped[str | None] = mapped_column(String(64))
+    agent_dispatches: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    """Replacement agents sent after the first dropped (capped: each one is a paid pipeline)."""
     """HMAC of the client IP (never the IP itself): limits guest trials per network."""
     """None for sessions created before sign-in existed."""
     problem_id: Mapped[str] = mapped_column(String(100))

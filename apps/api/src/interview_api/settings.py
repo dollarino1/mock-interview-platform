@@ -43,6 +43,10 @@ class Settings(BaseSettings):
     guest_sessions_per_ip_per_day: int = 3
     """New guest interviews per network per 24 h: clearing cookies doesn't mint free interviews."""
 
+    end_grace_s: float = 90.0
+    """After the candidate presses End, how long to wait for the agent's own finished report
+    (sent after its final flush) before scoring anyway (it may have crashed)."""
+
     # --- usage caps (per user, rolling 24 h) ---
     daily_session_limit: int = 5
     daily_cost_limit_usd: float = 1.0

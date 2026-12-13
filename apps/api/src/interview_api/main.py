@@ -10,6 +10,7 @@ from openai import AsyncOpenAI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from starlette.middleware.sessions import SessionMiddleware
 
+from interview_api.agent_dispatch import AgentDispatcher, LiveKitDispatcher
 from interview_api.oauth import build_oauth
 from interview_api.routes import auth, internal, problems, sessions
 from interview_api.scoring_jobs import ScoringJobs
@@ -19,9 +20,12 @@ log = logging.getLogger(__name__)
 
 
 def create_app(
-    settings: Settings | None = None, *, scoring_client: AsyncOpenAI | None = None
+    settings: Settings | None = None,
+    *,
+    scoring_client: AsyncOpenAI | None = None,
+    dispatcher: AgentDispatcher | None = None,
 ) -> FastAPI:
-    """`scoring_client` is for tests (a fake LLM); by default it's built from llm_config."""
+    """`scoring_client` and `dispatcher` are for tests (a fake LLM, no LiveKit server)."""
     settings = settings or Settings()  # values come from env/.env
 
     @asynccontextmanager
@@ -61,6 +65,7 @@ def create_app(
 
     app = FastAPI(title="Mock Interview API", lifespan=lifespan)
     app.state.settings = settings
+    app.state.dispatcher = dispatcher or LiveKitDispatcher(settings)
     app.state.oauth = build_oauth(settings)  # config only; Authlib makes its own HTTP calls
 
     @app.get("/api/health", tags=["health"])
