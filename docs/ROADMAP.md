@@ -89,8 +89,13 @@ fails, try a bigger open model for the observer only.
 - [ ] First real scoring run (needs Groq tokens)
 - [x] Debrief page: scores with evidence links, strengths/gaps, hidden requirements, transcript, board replay
       (`?debrief=<session id>`)
-- [ ] **Eval set**: 15–20 scripted sessions with human-assigned scores, plus checks for answer leaking,
-      reply length, and observer relevance. Run on every prompt/model change.
+- [x] Scoring eval set: 15 scripted sessions (`evals/scoring_sessions.yaml`, all 9 problems, strong/average/weak,
+      plus a talk-but-no-board session and a prompt-injection attempt) and `eval_scoring`
+- [ ] **Review the reference scores** (`reviewed: true`); until then they are a proposal, not ground truth
+- [ ] Full scoring eval run (needs the Groq paid tier: on the free tier a scoring retry can exceed the 8k
+      tokens/minute cap per request, and one run is ~150k of the 200k daily tokens). First run, url-strong:
+      7/7 within +-1, the model about a point more generous than the reference on 4 dimensions
+- [ ] Interviewer checks for answer leaking and observer relevance (reply length is covered by `bakeoff_llm`)
 
 **Exit:** scoring within ±1 of the human reviewer on ≥ 80% of dimensions.
 

@@ -60,6 +60,7 @@ uv run python -m interview_agent.main download-files       # once: VAD + turn-de
 uv run python -m interview_api.reports                     # bake-off table: latency + cost per stack
 uv run --env-file .env python -m interview_core.scripts.bakeoff_llm --model groq:openai/gpt-oss-120b
 uv run --env-file .env python -m interview_core.scripts.eval_observer --runs 5   # Phase 2 exit check
+uv run --env-file .env python -m interview_core.scripts.eval_scoring            # Phase 4 exit check (~150k tokens)
 ```
 
 Ports avoid common clashes on the dev machine: Postgres on 5433, API on 8010.
