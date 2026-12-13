@@ -5,21 +5,18 @@ JSON validated with Pydantic; on a validation failure the model gets one retry w
 the change is skipped (a missed observation is cheap, a crashed session is not).
 """
 
-import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from string import Template
 from typing import Literal, Self
 
-import openai
-from openai import AsyncOpenAI, omit
-from openai.types.chat import ChatCompletion, ChatCompletionMessageParam
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from openai import AsyncOpenAI
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from interview_core.board_diff import describe_graph
 from interview_core.graph import DesignGraph
-from interview_core.llm import CallSite, CallSiteConfig, LLMCall
+from interview_core.llm import CallSite, CallSiteConfig, LLMCall, structured_call
 from interview_core.problem import Problem, Rubric
 from interview_core.prompts import bullets, read_prompt, scale_text
 
@@ -97,60 +94,15 @@ class ObserverResult:
     error: str | None = None
 
 
-def _usage(resp: ChatCompletion, site: CallSiteConfig, started: float) -> LLMCall:
-    u = resp.usage
-    cached = 0
-    if u and u.prompt_tokens_details and u.prompt_tokens_details.cached_tokens:
-        cached = u.prompt_tokens_details.cached_tokens
-    return LLMCall(
-        request_id=resp.id or f"observer-{started}",
-        call_site=CallSite.OBSERVER,
-        provider=site.provider,
-        model=site.model,
-        input_tokens=u.prompt_tokens if u else 0,
-        cached_input_tokens=cached,
-        output_tokens=u.completion_tokens if u else 0,
-        ttft_ms=None,  # not streamed: nobody is waiting on the first token
-        duration_ms=(time.perf_counter() - started) * 1000,
-        cancelled=False,
-    )
-
-
 async def observe(
     client: AsyncOpenAI, site: CallSiteConfig, *, system: str, user: str
 ) -> ObserverResult:
-    messages: list[ChatCompletionMessageParam] = [
-        {"role": "system", "content": system},
-        {"role": "user", "content": user},
-    ]
-    result = ObserverResult(observation=None)
-    for _ in range(2):  # first try + one retry with the validation error
-        started = time.perf_counter()
-        try:
-            resp = await client.chat.completions.create(
-                model=site.model,
-                messages=messages,
-                max_completion_tokens=site.max_tokens,
-                reasoning_effort=site.reasoning_effort or omit,
-                response_format={"type": "json_object"},
-            )
-        except openai.APIError as e:
-            result.error = f"{type(e).__name__}: {e}"
-            return result
-        result.calls.append(_usage(resp, site, started))
-        text = (resp.choices[0].message.content or "") if resp.choices else ""
-        try:
-            result.observation = Observation.model_validate_json(text)
-            result.error = None
-            return result
-        except ValidationError as e:
-            result.error = f"invalid observer output: {e.errors(include_url=False)}"
-            messages += [
-                {"role": "assistant", "content": text},
-                {
-                    "role": "user",
-                    "content": f"That reply was invalid: {e.errors(include_url=False)}. "
-                    "Reply again with only the JSON object described in the instructions.",
-                },
-            ]
-    return result
+    r = await structured_call(
+        client,
+        site,
+        CallSite.OBSERVER,
+        system=system,
+        user=user,
+        parse=Observation.model_validate_json,
+    )
+    return ObserverResult(observation=r.value, calls=r.calls, error=r.error)

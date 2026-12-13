@@ -1,13 +1,18 @@
 """Per-call-site LLM configuration and OpenAI-compatible client construction."""
 
 import os
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from enum import StrEnum
 from importlib.resources import files
 from typing import Literal, Self
 
+import openai
 import yaml
-from openai import AsyncOpenAI
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from openai import AsyncOpenAI, omit
+from openai.types.chat import ChatCompletion, ChatCompletionMessageParam
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 
 class CallSite(StrEnum):
@@ -122,3 +127,85 @@ def client_for(config: LLMConfig, site: CallSite) -> tuple[AsyncOpenAI, CallSite
     if not api_key:
         raise RuntimeError(f"{provider.api_key_env} is not set (needed for {site} LLM calls)")
     return AsyncOpenAI(base_url=provider.base_url, api_key=api_key), site_cfg
+
+
+def usage_of(
+    resp: ChatCompletion, call_site: CallSite, site: CallSiteConfig, started: float
+) -> LLMCall:
+    """Usage of one non-streamed call, for cost logging (llm_calls)."""
+    u = resp.usage
+    cached = 0
+    if u and u.prompt_tokens_details and u.prompt_tokens_details.cached_tokens:
+        cached = u.prompt_tokens_details.cached_tokens
+    return LLMCall(
+        request_id=resp.id or f"{call_site}-{started}",
+        call_site=call_site,
+        provider=site.provider,
+        model=site.model,
+        input_tokens=u.prompt_tokens if u else 0,
+        cached_input_tokens=cached,
+        output_tokens=u.completion_tokens if u else 0,
+        ttft_ms=None,  # not streamed: nobody is waiting on the first token
+        duration_ms=(time.perf_counter() - started) * 1000,
+        cancelled=False,
+    )
+
+
+@dataclass
+class StructuredResult[T]:
+    value: T | None
+    """None when the call failed or the output stayed invalid after the retry."""
+    calls: list[LLMCall] = field(default_factory=list)
+    error: str | None = None
+
+
+async def structured_call[T](
+    client: AsyncOpenAI,
+    site: CallSiteConfig,
+    call_site: CallSite,
+    *,
+    system: str,
+    user: str,
+    parse: Callable[[str], T],
+) -> StructuredResult[T]:
+    """One JSON-mode call whose reply is checked by `parse` (raise ValueError to reject it).
+
+    On rejection the model gets one retry with the error, then the caller gets `value=None` and
+    the error (CLAUDE.md: validate, retry once with the error, then fail loudly).
+    """
+    messages: list[ChatCompletionMessageParam] = [
+        {"role": "system", "content": system},
+        {"role": "user", "content": user},
+    ]
+    result: StructuredResult[T] = StructuredResult(value=None)
+    for _ in range(2):  # first try + one retry with the error
+        started = time.perf_counter()
+        try:
+            resp = await client.chat.completions.create(
+                model=site.model,
+                messages=messages,
+                max_completion_tokens=site.max_tokens,
+                reasoning_effort=site.reasoning_effort or omit,
+                response_format={"type": "json_object"},
+            )
+        except openai.APIError as e:
+            result.error = f"{type(e).__name__}: {e}"
+            return result
+        result.calls.append(usage_of(resp, call_site, site, started))
+        text = (resp.choices[0].message.content or "") if resp.choices else ""
+        try:
+            result.value = parse(text)
+            result.error = None
+            return result
+        except ValueError as e:  # pydantic.ValidationError is a ValueError
+            problem = e.errors(include_url=False) if isinstance(e, ValidationError) else str(e)
+            result.error = f"invalid {call_site} output: {problem}"
+            messages += [
+                {"role": "assistant", "content": text},
+                {
+                    "role": "user",
+                    "content": f"That reply was invalid: {problem}. "
+                    "Reply again with only the JSON object described in the instructions.",
+                },
+            ]
+    return result
