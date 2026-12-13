@@ -18,4 +18,4 @@ class AgentSettings(BaseSettings):
     stt_provider: Literal["groq", "deepgram"] = "groq"
     tts_provider: Literal["kokoro", "cartesia"] = "kokoro"
     kokoro_url: str = "http://localhost:8880/v1"
-    kokoro_voice: str = "af_heart"
+    kokoro_voice: str = "am_michael"
