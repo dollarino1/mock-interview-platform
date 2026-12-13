@@ -16,4 +16,5 @@ deep_dive_topics:
 strong_answer_includes:
   - Hybrid fan-out with an explicit celebrity threshold
   - Cursor-based pagination
+giveaway_terms: ["fan-out on write", "fan-out on read", "hybrid fan-out", "push model", "pull model", "celebrity threshold", "cursor", "Redis"]   # Kai must not name these first (medium/hard)
 rubric: system-design

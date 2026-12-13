@@ -18,4 +18,5 @@ strong_answer_includes:
   - Append-only double-entry journal; balances as derived state
   - Idempotency keys + transactional outbox
   - Explicit consistency model per operation
+giveaway_terms: ["double-entry", "idempotency key", "transactional outbox", "outbox", "append-only", "event sourcing", "saga", "two-phase commit"]   # Kai must not name these first (medium/hard)
 rubric: system-design

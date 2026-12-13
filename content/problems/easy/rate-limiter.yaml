@@ -20,4 +20,5 @@ strong_answer_includes:
   - A justified algorithm choice (token bucket or sliding-window counter)
   - Atomic counters with expiry in a shared store, rules cached locally on each server
   - HTTP 429 with a Retry-After header
+giveaway_terms: ["token bucket", "leaky bucket", "sliding window", "fixed window", "Redis", "fail open", "Retry-After"]   # Kai must not name these first (medium/hard)
 rubric: system-design

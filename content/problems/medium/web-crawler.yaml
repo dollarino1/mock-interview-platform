@@ -18,4 +18,5 @@ strong_answer_includes:
   - A frontier with priority queues feeding per-host queues
   - URL normalisation, a seen-URL set (e.g. a Bloom filter) and content fingerprints
   - A throughput estimate (about 400 pages per second) that sizes the fetcher fleet
+giveaway_terms: ["URL frontier", "Bloom filter", "simhash", "fingerprint", "per-host queue", "DNS cache", "consistent hashing"]   # Kai must not name these first (medium/hard)
 rubric: system-design

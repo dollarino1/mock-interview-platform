@@ -34,6 +34,8 @@ class Problem(ProblemPublic):
     expected_components: list[str] = Field(default_factory=list)
     deep_dive_topics: list[str] = Field(default_factory=list)
     strong_answer_includes: list[str] = Field(default_factory=list)
+    giveaway_terms: list[str] = Field(default_factory=list)
+    """Techniques the candidate should come up with; Kai naming one first is a leak (leaks.py)."""
     rubric: str
 
     def public(self) -> ProblemPublic:

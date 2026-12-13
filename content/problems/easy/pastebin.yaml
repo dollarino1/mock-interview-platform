@@ -20,4 +20,5 @@ deep_dive_topics:
 strong_answer_includes:
   - Metadata in a database, content in object storage; cache or CDN for hot pastes
   - Expiry checked on read plus a background cleanup job
+giveaway_terms: ["object storage", "S3", "blob storage", "CDN", "lazy expiry", "cleanup job"]   # Kai must not name these first (medium/hard)
 rubric: system-design

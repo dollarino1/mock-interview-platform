@@ -18,4 +18,5 @@ strong_answer_includes:
   - An in-memory geo index sharded by area; location pings not written to the main database each time
   - Atomic driver reservation with a lease that expires
   - Explicit handling of hot spots like airports and big events
+giveaway_terms: ["geohash", "quadtree", "H3", "S2", "lease", "compare-and-set", "optimistic locking", "distributed lock"]   # Kai must not name these first (medium/hard)
 rubric: system-design

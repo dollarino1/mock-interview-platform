@@ -20,4 +20,5 @@ deep_dive_topics:
 strong_answer_includes:
   - Base62 encoding with a justified code length from the estimate
   - Read-heavy path served from cache; 301 vs 302 trade-off
+giveaway_terms: ["base62", "counter", "key generation service", "pre-generated keys", "Redis", "301", "302", "consistent hashing"]   # Kai must not name these first (medium/hard)
 rubric: system-design

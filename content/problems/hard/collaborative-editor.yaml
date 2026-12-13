@@ -18,4 +18,5 @@ strong_answer_includes:
   - OT with one sequencer per document, or a CRDT, with the trade-off explained
   - An append-only operation log plus periodic snapshots
   - Per-document server affinity with a handoff when that server fails
+giveaway_terms: ["operational transformation", "OT", "CRDT", "sequencer", "operation log", "snapshot", "vector clock"]   # Kai must not name these first (medium/hard)
 rubric: system-design

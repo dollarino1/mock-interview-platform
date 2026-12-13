@@ -18,4 +18,5 @@ strong_answer_includes:
   - WebSocket gateways plus a registry mapping each user to the gateway holding their connection
   - Per-conversation sequence numbers, store before deliver, client acknowledgements
   - A sync cursor per device for catching up after being offline
+giveaway_terms: ["WebSocket", "long polling", "session registry", "sequence number", "sync cursor", "Kafka", "push notification"]   # Kai must not name these first (medium/hard)
 rubric: system-design
