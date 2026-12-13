@@ -27,3 +27,4 @@ bakeoff-out/
 
 # Browser-automation output
 .playwright-mcp/
+evals-out/
