@@ -1,8 +1,10 @@
 """Runs the Board Observer off the audio path, at most one call at a time.
 
 Board messages can arrive faster than the observer answers. Instead of queueing a call per
-revision, `notify()` just marks the board dirty; the loop always observes the *latest* board, so a
-burst of edits costs one or two calls, not one per edit.
+revision, `notify()` just marks the board dirty; the loop waits until the board has been still for
+`settle_s`, then observes the *latest* board. A candidate adding a box and then wiring it up is one
+change, not a "this box is unconnected" finding followed by another call: work in progress is
+judged once it is finished, and a burst of edits costs one call.
 """
 
 import asyncio
@@ -21,6 +23,9 @@ from interview_agent.recorder import SessionRecorder
 
 log = logging.getLogger("interview_agent.observer")
 
+BOARD_SETTLE_S = 12.0
+"""Observe only after the board has been unchanged this long (on top of the browser's debounce)."""
+
 
 class ObserverRunner:
     def __init__(
@@ -33,7 +38,9 @@ class ObserverRunner:
         queue: ObservationQueue,
         recorder: SessionRecorder,
         clock: Callable[[], float] = time.monotonic,
+        settle_s: float = BOARD_SETTLE_S,
     ) -> None:
+        self._settle_s = settle_s
         self._client = client
         self._site = site
         self._system = system_prompt
@@ -59,12 +66,22 @@ class ObserverRunner:
     async def _run(self) -> None:
         while True:
             await self._dirty.wait()
-            self._dirty.clear()
+            await self._wait_until_settled()
             try:
                 await self.observe_once()
             except Exception:
                 # The observer is an extra: a bug here must never take the interview down.
                 log.exception("observer failed")
+
+    async def _wait_until_settled(self) -> None:
+        """Return once no board update has arrived for `settle_s`. Updates that land while the
+        observer call is running set the flag again and get their own settle + call."""
+        while True:
+            self._dirty.clear()
+            try:
+                await asyncio.wait_for(self._dirty.wait(), self._settle_s)
+            except TimeoutError:
+                return
 
     async def observe_once(self) -> Queued | None:
         change = self._board.for_observer()
