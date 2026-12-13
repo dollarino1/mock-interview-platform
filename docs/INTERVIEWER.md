@@ -63,9 +63,17 @@ hard:
    contradictions with what the candidate *said*) and not cosmetic ones.
 4. The interviewer turn sees queued observations as context. Spoken only when appropriate:
    - folded into the next reply if relevant to what the user just said, or
-   - proactively after `proactive_comment_silence_s` of user silence, if priority is high,
-   - never while the user is speaking, and max one proactive comment per ~60 s.
-5. Every board delta also goes into the interviewer's context, so Kai can refer to it naturally
+   - proactively after `proactive_comment_silence_s` of user silence **and** 20 s without board edits, if
+     priority is high and the board hasn't changed since the observation was made,
+   - never while the user is speaking, and max one proactive comment per ~120 s.
+
+   The observer itself runs only once the board has been still for 12 s, and treats work in progress
+   (a box not wired up yet, one box standing for a tier) as not notable.
+6. **Drawing mode.** While the candidate is drawing (board edited in the last 10 s), Kai doesn't answer
+   thinking-aloud; it answers only when addressed (a question, its name, "that's it"). What was said stays
+   in the history, and once the candidate pauses Kai catches up with one reply (`prompts/catch_up.md`),
+   with any pending observation folded in. A real interviewer lets the candidate draw.
+7. Every board delta also goes into the interviewer's context, so Kai can refer to it naturally
    ("I see you've split the write path…").
 
 **Said vs drawn** is the most valuable signal: the observer gets the last ~2 min of transcript so it

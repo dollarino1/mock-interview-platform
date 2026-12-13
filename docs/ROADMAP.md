@@ -50,8 +50,15 @@ session / subjective quality that settles D8 and the interviewer model.
 - [x] `eval_observer --runs 5`: 5/5 scenarios pass (2026-12-13) after telling the observer to judge only the latest change
 - [ ] Live session with the whiteboard (needs a person at the mic)
 
-Known gaps: typed replies don't appear in the captions. A queued observation isn't retracted if the candidate fixes the issue before Kai raises it; it
-expires after 2 min or is replaced by a newer one.
+After the first live session (2026-12-13): Kai interjected about every 15 s while the candidate drew. Fixed with
+drawing mode, a 12 s settle before the observer looks, stricter proactive rules, and an observer prompt that treats
+work in progress as normal (two scenarios added from the session). Captions keep the whole session and include
+typed replies.
+
+Known gaps: a queued observation isn't retracted if the candidate fixes the issue; it is no longer said
+proactively once the board has changed, but can still come up as a note in Kai's next reply. **Eval pending**:
+the latest observer prompt edits (work in progress, one box = a tier) need a full `eval_observer --runs 5`;
+the Groq free tier's 200k tokens/day ran out mid-tuning. Last complete run: 6/7 scenarios.
 
 **Exit:** on 5 scripted scenarios (e.g. "add a cache with no invalidation"), Kai raises the issue within one
 turn or one silence window in ≥ 4/5 runs, and ignores pure layout moves. If the cheap observer model

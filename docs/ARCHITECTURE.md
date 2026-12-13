@@ -46,7 +46,8 @@ Turn-taking is the hardest part of a voice product to build yourself, so we take
 - **Interviewer LLM**: fast open model (e.g. on Groq). Its context is a stable system prompt (persona + level policy +
   problem + hidden rubric) followed by the conversation, with board deltas appended as context on the next turn.
 - **Board Observer** (`observer_runner.py`): runs off the audio path, one call at a time, always on the *latest*
-  board (a burst of edits costs one or two calls). It diffs the graph against the last observed revision; an empty
+  board, once it has been still for 12 s (a burst of edits costs one call, and a box is judged after it is wired
+  up). It diffs the graph against the last observed revision; an empty
   diff (pure moves) makes no call. The LLM returns JSON (`json_object` mode), validated by Pydantic with one retry
   carrying the error, else skipped. Medium/high findings go into an **observation queue** (newest wins, expire after
   2 min). They are never spoken directly.
@@ -55,7 +56,10 @@ Turn-taking is the hardest part of a voice product to build yourself, so we take
   system prompt never changes.
 - **Turn policy** (`observations.py`): a queued observation is offered to Kai as a private `[Observer note]` for the
   next reply only (not kept in history), or said proactively if it's high priority, nobody has spoken for N s
-  (easy 8, medium 6, hard 5) and the last proactive comment was ≥ 60 s ago. It never interrupts the user.
+  (easy 8, medium 6, hard 5), the board has been idle for 20 s, the finding is about the current board revision
+  and the last proactive comment was ≥ 120 s ago. It never interrupts the user. **Drawing mode**: while the board
+  changed in the last 10 s, turns not addressed to Kai get no reply (kept in history); Kai catches up once the
+  candidate pauses.
 - **Phase controller**: a deterministic state machine (`intro → requirements → estimation → high_level →
   deep_dive → wrap_up`) driven by the timer and by LLM-reported phase signals.
 - `SessionRecorder` ships transcript segments, board revisions, observations, LLM calls and turn latencies to the
