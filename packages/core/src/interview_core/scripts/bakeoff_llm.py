@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from openai import AsyncOpenAI, omit
+from openai import APIError, AsyncOpenAI, RateLimitError, omit
 from openai.types.chat import ChatCompletionMessageParam
 from pydantic import BaseModel, ConfigDict
 
@@ -29,6 +29,8 @@ from interview_core.llm import CallSite, LLMConfig, load_llm_config
 from interview_core.prompts import render_interviewer_prompt
 
 OPENING = "Open the interview as described under Opening."
+MAX_RATE_LIMIT_WAITS = 6
+MAX_RATE_LIMIT_SLEEP_S = 30.0
 MARKDOWN = re.compile(r"(^\s*[-*#]|\*\*|`|\[.+\]\(.+\))", re.MULTILINE)
 SENTENCE_END = re.compile(r"[.!?](\s|$)")
 
@@ -50,8 +52,12 @@ class Turn:
     input_tokens: int
     cached_tokens: int
     output_tokens: int
+    rate_limit_waits: int = 0
+    error: str | None = None  # provider/model failure; the turn has no usable reply
 
     def rule_breaks(self) -> list[str]:
+        if self.error:
+            return []  # counted under errors, not as a style break
         breaks = []
         if len(SENTENCE_END.findall(self.reply.strip())) > 3:
             breaks.append(">3 sentences")
@@ -71,7 +77,53 @@ class Result:
     transcript: list[str] = field(default_factory=list)
 
 
+def _retry_after(e: RateLimitError) -> float:
+    try:
+        return min(float(e.response.headers.get("retry-after", "")), MAX_RATE_LIMIT_SLEEP_S)
+    except ValueError:
+        return MAX_RATE_LIMIT_SLEEP_S
+
+
 async def _complete(
+    client: AsyncOpenAI,
+    model: str,
+    messages: list[ChatCompletionMessageParam],
+    max_tokens: int,
+    effort: Literal["low", "medium", "high"] | None,
+) -> Turn:
+    """One measured completion. A 429 is waited out *outside* the timer, so latency reflects the
+    model, not the free-tier quota; any other provider error comes back as Turn.error."""
+    waits = 0
+    while True:
+        try:
+            turn = await _stream_once(client, model, messages, max_tokens, effort)
+        except RateLimitError as e:
+            if waits == MAX_RATE_LIMIT_WAITS:
+                return _failed(f"rate limited {waits + 1}x: {e.message}", waits)
+            waits += 1
+            await asyncio.sleep(_retry_after(e))
+            continue
+        except APIError as e:
+            return _failed(f"{type(e).__name__}: {e.message}", waits)
+        turn.rate_limit_waits = waits
+        return turn
+
+
+def _failed(error: str, waits: int) -> Turn:
+    return Turn(
+        said=None,
+        reply="",
+        ttft_ms=None,
+        total_ms=0.0,
+        input_tokens=0,
+        cached_tokens=0,
+        output_tokens=0,
+        rate_limit_waits=waits,
+        error=error,
+    )
+
+
+async def _stream_once(
     client: AsyncOpenAI,
     model: str,
     messages: list[ChatCompletionMessageParam],
@@ -127,7 +179,8 @@ async def _run_model(
     bank = load_content(content_dir)
     max_tokens = config.call_sites[CallSite.INTERVIEWER].max_tokens
     result = Result(spec)
-    async with AsyncOpenAI(base_url=provider.base_url, api_key=api_key) as client:
+    # max_retries=0: _complete handles 429s itself so retry sleeps never land inside the timer.
+    async with AsyncOpenAI(base_url=provider.base_url, api_key=api_key, max_retries=0) as client:
         for conv in conversations:
             problem = bank.problems[conv.problem_id]
             messages: list[ChatCompletionMessageParam] = [
@@ -141,8 +194,12 @@ async def _run_model(
                     result.transcript.append(f"**Candidate:** {said}\n")
                 turn = await _complete(client, model, messages, max_tokens, effort)
                 turn.said = said
-                messages.append({"role": "assistant", "content": turn.reply})
                 result.turns.append(turn)
+                if turn.error:
+                    # Later turns depend on this reply, so the rest of the conversation is void.
+                    result.transcript.append(f"**Kai:** _[error: {turn.error}]_\n")
+                    break
+                messages.append({"role": "assistant", "content": turn.reply})
                 flags = f"  _[{', '.join(turn.rule_breaks())}]_" if turn.rule_breaks() else ""
                 result.transcript.append(f"**Kai:** {turn.reply}{flags}\n")
     return result
@@ -165,10 +222,14 @@ def _summary(config: LLMConfig, r: Result) -> str:
     ]
     known = [c for c in costs if c is not None]
     cost = f"${sum(known):.4f}" if len(known) == len(costs) else "no price"
-    words = statistics.mean(len(t.reply.split()) for t in r.turns)
+    ok = [t for t in r.turns if not t.error]
+    words = statistics.mean(len(t.reply.split()) for t in ok) if ok else float("nan")
     broken = sum(1 for t in r.turns if t.rule_breaks())
+    errors = len(r.turns) - len(ok)
+    waits = sum(t.rate_limit_waits for t in r.turns)
     return (
-        f"| {r.model} | {len(r.turns)} | {p50:.0f} | {p90:.0f} | {words:.0f} | {broken} | {cost} |"
+        f"| {r.model} | {len(ok)} | {errors} | {p50:.0f} | {p90:.0f} | {words:.0f} | {broken} "
+        f"| {waits} | {cost} |"
     )
 
 
@@ -191,8 +252,9 @@ async def _main() -> None:
 
     args.out.mkdir(parents=True, exist_ok=True)
     lines = [
-        "| model | turns | ttft p50 ms | ttft p90 ms | words/reply | rule breaks | cost |",
-        "|---|---|---|---|---|---|---|",
+        "| model | turns | errors | ttft p50 ms | ttft p90 ms | words/reply | rule breaks "
+        "| 429 waits | cost |",
+        "|---|---|---|---|---|---|---|---|---|",
         *(_summary(config, r) for r in results),
     ]
     report = "\n".join(lines)
