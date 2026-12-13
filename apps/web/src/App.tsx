@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { createSession, listProblems } from "./api";
-import type { CreateSessionResponse, Level, ProblemPublic } from "./generated/contracts";
+import { createSession, getMe, listProblems, logout } from "./api";
+import type { CreateSessionResponse, Level, ProblemPublic, UserPublic } from "./generated/contracts";
+import { History } from "./History";
+import { SignIn } from "./SignIn";
 
 const LEVELS: { id: Level; label: string; blurb: string }[] = [
   { id: "easy", label: "Easy", blurb: "35 min · scale given · supportive hints" },
@@ -29,7 +31,42 @@ function initialStart(): Start {
   return sessionId ? { state: "debrief", sessionId } : { state: "idle" };
 }
 
+type Auth =
+  | { state: "loading" }
+  | { state: "signed_out" }
+  | { state: "signed_in"; user: UserPublic }
+  | { state: "error"; message: string };
+
+/** Everything needs a signed-in user (interviews and debriefs are per account). */
 export function App() {
+  const [auth, setAuth] = useState<Auth>({ state: "loading" });
+
+  function refresh() {
+    getMe()
+      .then((user) => setAuth(user ? { state: "signed_in", user } : { state: "signed_out" }))
+      .catch((e: unknown) => setAuth({ state: "error", message: String(e) }));
+  }
+
+  useEffect(refresh, []);
+
+  async function signOut() {
+    await logout().catch(() => undefined); // signed out locally either way
+    setAuth({ state: "signed_out" });
+  }
+
+  switch (auth.state) {
+    case "loading":
+      return null;
+    case "error":
+      return <p className="px-6 py-10 text-geo-red">Couldn't reach the server: {auth.message}</p>;
+    case "signed_out":
+      return <SignIn onSignedIn={refresh} />;
+    case "signed_in":
+      return <Workspace user={auth.user} onSignOut={() => void signOut()} />;
+  }
+}
+
+function Workspace({ user, onSignOut }: { user: UserPublic; onSignOut: () => void }) {
   const [level, setLevel] = useState<Level>("easy");
   const [problemId, setProblemId] = useState<string>(""); // "" = random
   const [problems, setProblems] = useState<Problems>({ state: "loading" });
@@ -71,9 +108,22 @@ export function App() {
   }
 
   const header = (
-    <header className="flex h-14 items-center border-b border-hairline px-6">
-      <span className="font-bold">System Design Mock</span>
-      <span className="ml-3 text-sm text-ink-muted">with Kai</span>
+    <header className="flex h-14 items-center justify-between gap-4 border-b border-hairline px-6">
+      <span>
+        <span className="font-bold">System Design Mock</span>
+        <span className="ml-3 text-sm text-ink-muted">with Kai</span>
+      </span>
+      <span className="flex min-w-0 items-center gap-3 text-sm">
+        {user.avatar_url && <img src={user.avatar_url} alt="" className="h-7 w-7 rounded-full" />}
+        <span className="truncate text-ink-muted">{user.name || user.email}</span>
+        <button
+          type="button"
+          onClick={onSignOut}
+          className="shrink-0 rounded-pill border border-line px-3 py-1 text-ink-muted hover:border-btn hover:text-ink"
+        >
+          Sign out
+        </button>
+      </span>
     </header>
   );
 
@@ -155,6 +205,8 @@ export function App() {
         </button>
 
         {start.state === "error" && <p className="mt-4 text-geo-red">{start.message}</p>}
+
+        <History onOpen={(sessionId) => setStart({ state: "debrief", sessionId })} />
       </main>
     </div>
   );
