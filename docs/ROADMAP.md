@@ -95,7 +95,9 @@ fails, try a bigger open model for the observer only.
 - [ ] Full scoring eval run (needs the Groq paid tier: on the free tier a scoring retry can exceed the 8k
       tokens/minute cap per request, and one run is ~150k of the 200k daily tokens). First run, url-strong:
       7/7 within +-1, the model about a point more generous than the reference on 4 dimensions
-- [ ] Interviewer checks for answer leaking and observer relevance (reply length is covered by `bakeoff_llm`)
+- [x] Interviewer leak checks in `bakeoff_llm` (giveaway terms named first, requirements volunteered; medium and
+      hard) with three leak-probe conversations; observer eval counts findings tagged outside the rubric
+- [ ] First real run of the leak probes (needs Groq tokens)
 
 **Exit:** scoring within ±1 of the human reviewer on ≥ 80% of dimensions.
 
