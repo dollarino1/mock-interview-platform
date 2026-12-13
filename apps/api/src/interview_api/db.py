@@ -1,10 +1,12 @@
 import uuid
 from datetime import datetime
 from enum import StrEnum
+from typing import Any
 
 from interview_core.llm import CallSite
 from interview_core.problem import Level
-from sqlalchemy import DateTime, Enum, Float, ForeignKey, Integer, Numeric, String, func
+from sqlalchemy import DateTime, Enum, Float, ForeignKey, Integer, Numeric, String, Text, func
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -85,3 +87,41 @@ class TurnLatencyRow(Base):
     llm: Mapped[str] = mapped_column(String(100))
     tts: Mapped[str] = mapped_column(String(100))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class TranscriptSegmentRow(Base):
+    __tablename__ = "transcript_segments"
+
+    session_id: Mapped[uuid.UUID] = _session_fk()
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True)
+    speaker: Mapped[str] = mapped_column(String(10))
+    text: Mapped[str] = mapped_column(Text)
+    interrupted: Mapped[bool]
+    created_ms: Mapped[int] = mapped_column(Integer)
+
+
+class BoardRevisionRow(Base):
+    """`graph` is what the models saw; `layout` (positions) is only for replay."""
+
+    __tablename__ = "board_revisions"
+
+    session_id: Mapped[uuid.UUID] = _session_fk()
+    rev: Mapped[int] = mapped_column(Integer, primary_key=True)
+    graph: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    layout: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_ms: Mapped[int] = mapped_column(Integer)
+
+
+class ObservationRow(Base):
+    __tablename__ = "observations"
+
+    session_id: Mapped[uuid.UUID] = _session_fk()
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    rev: Mapped[int] = mapped_column(Integer)
+    priority: Mapped[str] = mapped_column(String(10))
+    observation: Mapped[str] = mapped_column(Text)
+    suggested_question: Mapped[str] = mapped_column(Text)
+    rubric_dimension: Mapped[str | None] = mapped_column(String(40))
+    created_ms: Mapped[int] = mapped_column(Integer)
+    used_ms: Mapped[int | None] = mapped_column(Integer)
+    used_how: Mapped[str | None] = mapped_column(String(10))

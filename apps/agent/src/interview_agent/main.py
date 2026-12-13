@@ -22,8 +22,8 @@ from livekit.plugins import silero
 from pydantic import ValidationError
 
 from interview_agent.pipeline import build_interviewer_llm, build_stt, build_tts, missing_env
+from interview_agent.recorder import SessionRecorder, Stack
 from interview_agent.settings import AgentSettings
-from interview_agent.telemetry import Stack, TelemetryReporter
 
 log = logging.getLogger("interview_agent")
 
@@ -52,7 +52,7 @@ async def entrypoint(ctx: JobContext) -> None:
     stt = build_stt(settings)
     tts = build_tts(settings)
     llm = build_interviewer_llm(ctx.proc.userdata["llm_config"])
-    telemetry = TelemetryReporter(
+    recorder = SessionRecorder(
         api_url=settings.api_url,
         token=settings.agent_api_token.get_secret_value(),
         session_id=meta.session_id,
@@ -60,7 +60,7 @@ async def entrypoint(ctx: JobContext) -> None:
     )
 
     async def cleanup() -> None:
-        await telemetry.aclose()
+        await recorder.aclose()
         await llm.client.close()
 
     ctx.add_shutdown_callback(cleanup)
@@ -75,8 +75,8 @@ async def entrypoint(ctx: JobContext) -> None:
         # we don't use (self-hosted LiveKit) and which would send candidate speech to a third party.
         turn_handling={"turn_detection": TurnDetector(version="v1-mini")},
     )
-    session.on("metrics_collected", telemetry.on_metrics)
-    session.on("conversation_item_added", telemetry.on_item_added)
+    session.on("metrics_collected", recorder.on_metrics)
+    session.on("conversation_item_added", recorder.on_item_added)
 
     def on_data(packet: rtc.DataPacket) -> None:
         try:
@@ -89,7 +89,7 @@ async def entrypoint(ctx: JobContext) -> None:
 
     ctx.room.on("data_received", on_data)
 
-    telemetry.start()
+    recorder.start()
     # record=False: no audio/transcript upload until there's a consent UI (ROADMAP open decision 4).
     await session.start(
         agent=Agent(instructions=render_interviewer_prompt(problem)),

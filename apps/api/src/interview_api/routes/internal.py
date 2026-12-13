@@ -2,14 +2,24 @@
 
 import hmac
 import uuid
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from interview_core.telemetry import TelemetryBatch
+from interview_core.records import SessionRecords
+from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from interview_api.db import InterviewSession, LLMCallRow, TurnLatencyRow
+from interview_api.db import (
+    Base,
+    BoardRevisionRow,
+    InterviewSession,
+    LLMCallRow,
+    ObservationRow,
+    TranscriptSegmentRow,
+    TurnLatencyRow,
+)
 from interview_api.deps import DbDep, LLMConfigDep, SettingsDep
 
 _bearer = HTTPBearer(auto_error=False)
@@ -30,32 +40,51 @@ def require_agent(
 router = APIRouter(prefix="/api/internal", tags=["internal"], dependencies=[Depends(require_agent)])
 
 
-@router.post("/sessions/{session_id}/telemetry", status_code=status.HTTP_204_NO_CONTENT)
-async def ingest_telemetry(
-    session_id: uuid.UUID, batch: TelemetryBatch, db: DbDep, llm_config: LLMConfigDep
+async def _insert_new(db: AsyncSession, table: type[Base], rows: list[dict[str, Any]]) -> None:
+    """Retried batches are expected (the agent resends on network errors): first write wins."""
+    if rows:
+        await db.execute(insert(table).values(rows).on_conflict_do_nothing())
+
+
+@router.post("/sessions/{session_id}/records", status_code=status.HTTP_204_NO_CONTENT)
+async def ingest_records(
+    session_id: uuid.UUID, batch: SessionRecords, db: DbDep, llm_config: LLMConfigDep
 ) -> Response:
     if await db.get(InterviewSession, session_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown session")
 
-    if batch.llm_calls:
-        rows = [
-            {
-                **call.model_dump(),
-                "session_id": session_id,
-                "cost_usd": llm_config.cost_usd(
-                    call.provider,
-                    call.model,
-                    input_tokens=call.input_tokens,
-                    cached_input_tokens=call.cached_input_tokens,
-                    output_tokens=call.output_tokens,
-                ),
-            }
-            for call in batch.llm_calls
-        ]
-        # Retried batches are expected (agent retries on network errors): first write wins.
-        await db.execute(insert(LLMCallRow).values(rows).on_conflict_do_nothing())
-    if batch.turns:
-        rows = [{**turn.model_dump(), "session_id": session_id} for turn in batch.turns]
-        await db.execute(insert(TurnLatencyRow).values(rows).on_conflict_do_nothing())
+    def rows(records: list[Any]) -> list[dict[str, Any]]:
+        return [{**r.model_dump(), "session_id": session_id} for r in records]
+
+    calls = [
+        {
+            **row,
+            "cost_usd": llm_config.cost_usd(
+                row["provider"],
+                row["model"],
+                input_tokens=row["input_tokens"],
+                cached_input_tokens=row["cached_input_tokens"],
+                output_tokens=row["output_tokens"],
+            ),
+        }
+        for row in rows(batch.llm_calls)
+    ]
+    await _insert_new(db, LLMCallRow, calls)
+    await _insert_new(db, TurnLatencyRow, rows(batch.turns))
+    await _insert_new(db, TranscriptSegmentRow, rows(batch.transcript))
+    await _insert_new(db, BoardRevisionRow, rows(batch.board_revisions))
+
+    if batch.observations:
+        # An observation is sent when queued and again once Kai uses it: keep the "used" fields.
+        stmt = insert(ObservationRow).values(rows(batch.observations))
+        await db.execute(
+            stmt.on_conflict_do_update(
+                index_elements=[ObservationRow.session_id, ObservationRow.id],
+                set_={
+                    "used_ms": func.coalesce(stmt.excluded.used_ms, ObservationRow.used_ms),
+                    "used_how": func.coalesce(stmt.excluded.used_how, ObservationRow.used_how),
+                },
+            )
+        )
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

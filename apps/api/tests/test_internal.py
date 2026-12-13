@@ -1,4 +1,5 @@
 import asyncio
+import json
 import uuid
 from datetime import date
 from typing import Any
@@ -51,13 +52,13 @@ def _new_session(db_client: TestClient) -> str:
 @pytest.mark.parametrize("auth", [None, "Bearer wrong", "Basic dGVzdA=="])
 def test_rejects_missing_or_wrong_token(client: TestClient, auth: str | None) -> None:
     headers = {"Authorization": auth} if auth else {}
-    res = client.post(f"/api/internal/sessions/{uuid.uuid4()}/telemetry", json={}, headers=headers)
+    res = client.post(f"/api/internal/sessions/{uuid.uuid4()}/records", json={}, headers=headers)
     assert res.status_code == 401
 
 
 def test_unknown_session_is_404(db_client: TestClient, agent_headers: dict[str, str]) -> None:
     res = db_client.post(
-        f"/api/internal/sessions/{uuid.uuid4()}/telemetry",
+        f"/api/internal/sessions/{uuid.uuid4()}/records",
         json={"turns": [_turn(0)]},
         headers=agent_headers,
     )
@@ -72,7 +73,7 @@ def test_stores_calls_with_cost_and_is_idempotent(
         "llm_calls": [_call("req-1"), _call("req-2", model="not-priced")],
         "turns": [_turn(0), _turn(1)],
     }
-    url = f"/api/internal/sessions/{session_id}/telemetry"
+    url = f"/api/internal/sessions/{session_id}/records"
     for _ in range(2):  # a retried batch must not duplicate rows
         assert db_client.post(url, json=batch, headers=agent_headers).status_code == 204
 
@@ -94,7 +95,7 @@ def test_stores_calls_with_cost_and_is_idempotent(
 def test_rejects_invalid_batch(db_client: TestClient, agent_headers: dict[str, str]) -> None:
     session_id = _new_session(db_client)
     res = db_client.post(
-        f"/api/internal/sessions/{session_id}/telemetry",
+        f"/api/internal/sessions/{session_id}/records",
         json={"llm_calls": [_call(input_tokens=-1)]},
         headers=agent_headers,
     )
@@ -111,7 +112,7 @@ def test_report_aggregates_per_stack(
         "turns": [greeting, _turn(1), {**_turn(2), "voice_to_voice_ms": 1300.0}],
     }
     res = db_client.post(
-        f"/api/internal/sessions/{session_id}/telemetry", json=batch, headers=agent_headers
+        f"/api/internal/sessions/{session_id}/records", json=batch, headers=agent_headers
     )
     assert res.status_code == 204
 
@@ -127,3 +128,50 @@ def test_report_aggregates_per_stack(
     assert row["turns"] == 2  # greeting has no voice-to-voice and isn't counted
     assert row["v2v_p50"] == pytest.approx(1200.0)
     assert float(row["cost_per_session"]) == pytest.approx(1.04)
+
+
+def test_stores_transcript_board_and_observations(
+    db_client: TestClient, agent_headers: dict[str, str], fetch_rows: Any
+) -> None:
+    session_id = _new_session(db_client)
+    obs_id = str(uuid.uuid4())
+    observation = {
+        "id": obs_id,
+        "rev": 2,
+        "priority": "high",
+        "observation": "Cache has no invalidation",
+        "suggested_question": "How does the cache stay fresh?",
+        "rubric_dimension": "data_modeling",
+        "created_ms": 5000,
+    }
+    graph = {
+        "components": [{"id": "c1", "kind": "cache", "label": "Redis", "tags": ["TTL 5m"]}],
+        "connections": [],
+        "notes": [],
+    }
+    url = f"/api/internal/sessions/{session_id}/records"
+    queued = {
+        "transcript": [
+            {"seq": 0, "speaker": "kai", "text": "Hi, let's start.", "created_ms": 100},
+            {"seq": 1, "speaker": "candidate", "text": "Sure.", "created_ms": 3000},
+        ],
+        "board_revisions": [
+            {"rev": 2, "graph": graph, "layout": {"c1": {"x": 10, "y": 20}}, "created_ms": 4000}
+        ],
+        "observations": [observation],
+    }
+    used = {"observations": [{**observation, "used_ms": 9000, "used_how": "reply"}]}
+    for batch in (queued, used, queued):  # a late resend of the queued version keeps "used"
+        assert db_client.post(url, json=batch, headers=agent_headers).status_code == 204
+
+    sql = "SELECT * FROM {} WHERE session_id = $1::uuid ORDER BY 2"
+    transcript = fetch_rows(sql.format("transcript_segments"), session_id)
+    assert [(r["speaker"], r["text"]) for r in transcript] == [
+        ("kai", "Hi, let's start."),
+        ("candidate", "Sure."),
+    ]
+    [board] = fetch_rows(sql.format("board_revisions"), session_id)
+    assert json.loads(board["graph"])["components"][0]["label"] == "Redis"
+    assert json.loads(board["layout"]) == {"c1": {"x": 10.0, "y": 20.0}}
+    [obs] = fetch_rows(sql.format("observations"), session_id)
+    assert (obs["used_ms"], obs["used_how"], obs["priority"]) == (9000, "reply", "high")

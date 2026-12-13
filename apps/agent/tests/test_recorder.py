@@ -4,15 +4,17 @@ import uuid
 from typing import Any
 
 import httpx
-from interview_agent.telemetry import Stack, TelemetryReporter
+from interview_agent.observations import Queued
+from interview_agent.recorder import SessionRecorder, Stack
+from interview_core.observer import Observation, Priority
 from livekit.agents import ConversationItemAddedEvent, MetricsCollectedEvent, llm
 from livekit.agents.metrics import LLMMetrics
 
 STACK = Stack(stt="groq/whisper", llm_provider="groq", llm_model="m", tts="kokoro/af_heart")
 
 
-def _reporter(handler: Any) -> TelemetryReporter:
-    return TelemetryReporter(
+def _reporter(handler: Any) -> SessionRecorder:
+    return SessionRecorder(
         api_url="http://api.test",
         token="tok",
         session_id=uuid.uuid4(),
@@ -21,7 +23,7 @@ def _reporter(handler: Any) -> TelemetryReporter:
     )
 
 
-def _say(rep: TelemetryReporter, role: str, **metrics: float) -> None:
+def _say(rep: SessionRecorder, role: str, **metrics: float) -> None:
     msg = llm.ChatMessage(role=role, content=["..."], metrics=metrics)  # type: ignore[arg-type]
     rep.on_item_added(ConversationItemAddedEvent(item=msg))
 
@@ -111,3 +113,55 @@ def test_client_error_drops_batch_instead_of_retrying_forever() -> None:
 
     asyncio.run(run())
     assert calls == 1
+
+
+def test_transcript_records_and_recent_window() -> None:
+    sent: list[dict[str, Any]] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(req.content))
+        return httpx.Response(204)
+
+    async def run() -> list[str]:
+        rep = _reporter(handler)
+        _say(rep, "assistant")
+        _say(rep, "user")
+        rep.on_item_added(
+            ConversationItemAddedEvent(item=llm.ChatMessage(role="system", content=["[Board] x"]))
+        )
+        recent = [f"{t.speaker}:{t.text}" for t in rep.recent_transcript()]
+        await rep.aclose()
+        return recent
+
+    recent = asyncio.run(run())
+    assert recent == ["kai:...", "candidate:..."]  # system/board messages aren't transcript
+    [batch] = sent
+    assert [(s["seq"], s["speaker"]) for s in batch["transcript"]] == [(0, "kai"), (1, "candidate")]
+
+
+def test_failed_send_keeps_newer_observation_state() -> None:
+    obs = Observation(
+        notable=True, observation="o", suggested_question="q?", priority=Priority.HIGH
+    )
+    item = Queued(rev=1, observation=obs, queued_at=0.0)
+    bodies: list[dict[str, Any]] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(req.content))
+        if len(bodies) == 1:
+            rep.add_observation(item, used="reply")  # Kai uses it while the first send is in flight
+            return httpx.Response(503)
+        return httpx.Response(204)
+
+    rep = _reporter(handler)
+
+    async def run() -> None:
+        rep.add_observation(item)
+        await rep.flush()  # 503: the queued version is put back, behind the newer "used" one
+        await rep.flush()
+        await rep.aclose()
+
+    asyncio.run(run())
+    assert bodies[0]["observations"][0]["used_how"] is None
+    [resent] = bodies[1]["observations"]
+    assert resent["used_how"] == "reply"
