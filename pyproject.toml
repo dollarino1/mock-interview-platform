@@ -38,6 +38,12 @@ check_untyped_defs = true
 module = ["interview_core.*"]
 strict = true
 
+[[tool.mypy.overrides]]
+# Authlib ships no type hints and has no stubs package; its few call sites are wrapped in
+# apps/api (oauth.py, routes/auth.py) and their results parsed with Pydantic.
+module = ["authlib.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["packages/core/tests", "apps/api/tests", "apps/agent/tests"]
 addopts = "--import-mode=importlib"

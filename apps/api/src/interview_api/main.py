@@ -10,6 +10,7 @@ from openai import AsyncOpenAI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from starlette.middleware.sessions import SessionMiddleware
 
+from interview_api.oauth import build_oauth
 from interview_api.routes import auth, internal, problems, sessions
 from interview_api.scoring_jobs import ScoringJobs
 from interview_api.settings import Settings
@@ -60,6 +61,7 @@ def create_app(
 
     app = FastAPI(title="Mock Interview API", lifespan=lifespan)
     app.state.settings = settings
+    app.state.oauth = build_oauth(settings)  # config only; Authlib makes its own HTTP calls
 
     @app.get("/api/health", tags=["health"])
     async def health() -> dict[str, str]:
