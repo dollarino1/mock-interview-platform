@@ -13,7 +13,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class Evidence(BaseModel):
     # Models sometimes add keys of their own; they're harmless, so ignore rather than retry.
-    model_config = ConfigDict(extra="ignore", frozen=True)
+    model_config = ConfigDict(
+        extra="ignore", frozen=True, json_schema_serialization_defaults_required=True
+    )
 
     source: Literal["transcript", "board"]
     ref: int = Field(ge=0)
@@ -23,7 +25,9 @@ class Evidence(BaseModel):
 
 
 class DimensionScore(BaseModel):
-    model_config = ConfigDict(extra="ignore", frozen=True)
+    model_config = ConfigDict(
+        extra="ignore", frozen=True, json_schema_serialization_defaults_required=True
+    )
 
     dimension: str
     score: int = Field(ge=1, le=5)
@@ -32,7 +36,9 @@ class DimensionScore(BaseModel):
 
 
 class Debrief(BaseModel):
-    model_config = ConfigDict(extra="ignore", frozen=True)
+    model_config = ConfigDict(
+        extra="ignore", frozen=True, json_schema_serialization_defaults_required=True
+    )
 
     summary: str = Field(min_length=1, max_length=1200)
     strengths: list[str] = Field(min_length=1, max_length=5)

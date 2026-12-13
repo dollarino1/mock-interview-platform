@@ -263,6 +263,7 @@
       "required": [
         "summary",
         "strengths",
+        "gaps",
         "scores"
       ],
       "title": "Debrief",

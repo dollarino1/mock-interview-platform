@@ -162,7 +162,7 @@ export interface Debrief {
   /**
    * @maxItems 5
    */
-  gaps?: string[];
+  gaps: string[];
   /**
    * @minItems 1
    */
