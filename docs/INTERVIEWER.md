@@ -8,8 +8,12 @@ interview. Teaching happens in the debrief.
 
 ## Phases
 
-Deterministic state machine in the agent. The LLM can *signal* that a phase is complete. The
-controller decides transitions, also using time.
+Deterministic state machine in the agent (`phase_controller.py`, budgets in `interview_core.phases`).
+Kai *signals* that a phase is complete by calling the `phase_done` tool; the controller decides,
+also using time, and the tool result is the next phase's `[Phase]` message (`prompts/phases.yaml`).
+`[Phase]` messages are appended to the conversation, never the system prompt. A move forced by time
+makes Kai owe a short transition, spoken at the next pause (never over the candidate or while they
+draw). Once the time is up Kai says goodbye and the session ends; finishing wrap-up early ends it early.
 
 | Phase | Goal | Easy | Medium | Hard | Kai's moves |
 |---|---|---|---|---|---|

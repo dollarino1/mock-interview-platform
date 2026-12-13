@@ -65,7 +65,12 @@ turn or one silence window in ≥ 4/5 runs, and ignores pure layout moves. If th
 fails, try a bigger open model for the observer only.
 
 ## Phase 3 — Interview structure + levels (≈ 1 week)
-- [ ] Phase controller + timer UI + Requirements tab
+- [x] Phase controller (`phase_controller.py`): nudge at 80%, move on at 120%, deep dive absorbs slack, wrap-up
+      deadline, early finish
+- [x] Phases wired into Kai: `phase_done` tool, `[Phase]` messages, owed transitions, goodbye + shutdown
+- [ ] **Before merge**: teach `bakeoff_llm` the `phase_done` tool (the interviewer prompt now asks for it), then run
+      the interviewer eval; needs Groq tokens
+- [ ] Timer UI (countdown + current phase) + Requirements tab
 - [ ] Level policies; problem bank: 3 problems per level; hidden constraints revealed on ask
 
 **Exit:** full 35/45/60-minute sessions run start to wrap-up without manual intervention.

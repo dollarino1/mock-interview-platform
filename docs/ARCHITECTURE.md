@@ -60,8 +60,11 @@ Turn-taking is the hardest part of a voice product to build yourself, so we take
   and the last proactive comment was ≥ 120 s ago. It never interrupts the user. **Drawing mode**: while the board
   changed in the last 10 s, turns not addressed to Kai get no reply (kept in history); Kai catches up once the
   candidate pauses.
-- **Phase controller**: a deterministic state machine (`intro → requirements → estimation → high_level →
-  deep_dive → wrap_up`) driven by the timer and by LLM-reported phase signals.
+- **Phase controller** (`phase_controller.py` + `phase_director.py`): a deterministic state machine (`intro →
+  requirements → estimation → high_level → deep_dive → wrap_up`) driven by per-level time budgets and by Kai's
+  `phase_done` tool calls. Phase changes become `[Phase]` messages in the conversation; forced moves are spoken at
+  the next pause; at the end Kai says goodbye and the job shuts down. One `steer()` loop in `main.py` runs
+  everything Kai does unprompted: phase events, owed replies, then high-priority observations.
 - `SessionRecorder` ships transcript segments, board revisions, observations, LLM calls and turn latencies to the
   API every 5 s (`POST /api/internal/sessions/{id}/records`), idempotent by natural key; observations are upserted
   so the "used" fields survive a resend.
