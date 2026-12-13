@@ -17,6 +17,8 @@ from interview_api.db import (
     InterviewSession,
     LLMCallRow,
     ObservationRow,
+    PhaseEventRow,
+    RevealedRequirementRow,
     TranscriptSegmentRow,
     TurnLatencyRow,
 )
@@ -73,6 +75,8 @@ async def ingest_records(
     await _insert_new(db, TurnLatencyRow, rows(batch.turns))
     await _insert_new(db, TranscriptSegmentRow, rows(batch.transcript))
     await _insert_new(db, BoardRevisionRow, rows(batch.board_revisions))
+    await _insert_new(db, PhaseEventRow, rows(batch.phases))
+    await _insert_new(db, RevealedRequirementRow, rows(batch.requirements))
 
     if batch.observations:
         # An observation is sent when queued and again once Kai uses it: keep the "used" fields.

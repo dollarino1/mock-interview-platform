@@ -125,3 +125,28 @@ class ObservationRow(Base):
     created_ms: Mapped[int] = mapped_column(Integer)
     used_ms: Mapped[int | None] = mapped_column(Integer)
     used_how: Mapped[str | None] = mapped_column(String(10))
+
+
+class PhaseEventRow(Base):
+    """The phase timeline: session start, each phase change (and why), and the end."""
+
+    __tablename__ = "phase_events"
+
+    session_id: Mapped[uuid.UUID] = _session_fk()
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True)
+    phase: Mapped[str] = mapped_column(String(20))
+    event: Mapped[str] = mapped_column(String(10))
+    reason: Mapped[str] = mapped_column(String(10))
+    at_ms: Mapped[int] = mapped_column(Integer)
+
+
+class RevealedRequirementRow(Base):
+    """A hidden requirement the candidate was told. `text` is copied so the debrief survives edits
+    to the problem YAML."""
+
+    __tablename__ = "revealed_requirements"
+
+    session_id: Mapped[uuid.UUID] = _session_fk()
+    number: Mapped[int] = mapped_column(Integer, primary_key=True)
+    text: Mapped[str] = mapped_column(Text)
+    revealed_ms: Mapped[int] = mapped_column(Integer)

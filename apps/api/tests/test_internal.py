@@ -175,3 +175,34 @@ def test_stores_transcript_board_and_observations(
     assert json.loads(board["layout"]) == {"c1": {"x": 10.0, "y": 20.0}}
     [obs] = fetch_rows(sql.format("observations"), session_id)
     assert (obs["used_ms"], obs["used_how"], obs["priority"]) == (9000, "reply", "high")
+
+
+def test_stores_phase_timeline_and_revealed_requirements(
+    db_client: TestClient, agent_headers: dict[str, str], fetch_rows: Any
+) -> None:
+    session_id = _new_session(db_client)
+    batch = {
+        "phases": [
+            {"seq": 0, "phase": "intro", "event": "start", "reason": "start", "at_ms": 0},
+            {
+                "seq": 1,
+                "phase": "requirements",
+                "event": "advance",
+                "reason": "signal",
+                "at_ms": 41000,
+            },
+        ],
+        "requirements": [{"number": 2, "text": "Links can expire", "revealed_ms": 95000}],
+    }
+    url = f"/api/internal/sessions/{session_id}/records"
+    for _ in range(2):  # resent batch: first write wins, no duplicates
+        assert db_client.post(url, json=batch, headers=agent_headers).status_code == 204
+
+    sql = "SELECT * FROM {} WHERE session_id = $1::uuid ORDER BY 2"
+    phases = fetch_rows(sql.format("phase_events"), session_id)
+    assert [(r["phase"], r["event"], r["reason"], r["at_ms"]) for r in phases] == [
+        ("intro", "start", "start", 0),
+        ("requirements", "advance", "signal", 41000),
+    ]
+    [req] = fetch_rows(sql.format("revealed_requirements"), session_id)
+    assert (req["number"], req["text"], req["revealed_ms"]) == (2, "Links can expire", 95000)

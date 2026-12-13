@@ -139,6 +139,8 @@ llm_calls(session_id, request_id, call_site, provider, model, input_tokens, cach
           output_tokens, ttft_ms, duration_ms, cancelled, cost_usd)               PK(session_id, request_id)
 turn_latencies(session_id, seq, end_of_turn_ms, transcription_ms, llm_ttft_ms, tts_ttfb_ms,
                voice_to_voice_ms, interrupted, stt, llm, tts)                    PK(session_id, seq)
+phase_events(session_id, seq, phase, event, reason, at_ms)                      PK(session_id, seq)
+revealed_requirements(session_id, number, text, revealed_ms)                    PK(session_id, number)
 debriefs(session_id, scores jsonb, summary jsonb, model, created_at)
 ```
 
