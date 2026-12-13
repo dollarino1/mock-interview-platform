@@ -66,6 +66,57 @@ export function toDesignGraph(nodes: BoardNode[], edges: BoardEdge[]): DesignGra
   return { components, connections, notes };
 }
 
+/** The inverse, for replaying a recorded revision: positions from `layout` (a grid if missing). */
+export function fromDesignGraph(
+  graph: DesignGraph,
+  layout: BoardUpdated["layout"] = {},
+): { nodes: BoardNode[]; edges: BoardEdge[] } {
+  const at = (id: string, i: number) => layout[id] ?? { x: (i % 4) * 220, y: Math.floor(i / 4) * 160 };
+  const nodes: BoardNode[] = [
+    ...graph.components.map(
+      (c, i): BoardNode => ({
+        id: c.id,
+        type: "component",
+        position: at(c.id, i),
+        data: { kind: c.kind, label: c.label, tags: c.tags },
+      }),
+    ),
+    ...graph.notes.map(
+      (n, i): BoardNode => ({
+        id: n.id,
+        type: "note",
+        position: at(n.id, graph.components.length + i),
+        data: { text: n.text },
+      }),
+    ),
+  ];
+  // The graph doesn't record which side an edge was drawn from: use the sides facing each other.
+  const pos = new Map(nodes.map((n) => [n.id, n.position]));
+  const edges: BoardEdge[] = graph.connections.map((c) => {
+    const [sourceHandle, targetHandle] = facingSides(pos.get(c.source), pos.get(c.target));
+    return {
+      id: `${c.source}->${c.target}`,
+      source: c.source,
+      target: c.target,
+      sourceHandle,
+      targetHandle,
+      label: c.label || undefined,
+      data: { label: c.label },
+    };
+  });
+  return { nodes, edges };
+}
+
+type XY = { x: number; y: number };
+
+/** Handle ids (Position values, see nodes.tsx) on the sides of two nodes that face each other. */
+export function facingSides(from: XY | undefined, to: XY | undefined): [string, string] {
+  const dx = (to?.x ?? 0) - (from?.x ?? 0);
+  const dy = (to?.y ?? 0) - (from?.y ?? 0);
+  if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? ["right", "left"] : ["left", "right"];
+  return dy >= 0 ? ["bottom", "top"] : ["top", "bottom"];
+}
+
 export function toLayout(nodes: BoardNode[]): BoardUpdated["layout"] {
   return Object.fromEntries(
     nodes.map((n) => [n.id, { x: Math.round(n.position.x), y: Math.round(n.position.y) }]),

@@ -14,6 +14,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { type ReactNode, useCallback, useMemo, useRef } from "react";
+import { defaultEdgeOptions, EdgeMarkerDefs } from "./edgeStyle";
 import { Inspector } from "./Inspector";
 import {
   type BoardEdge,
@@ -28,9 +29,7 @@ import {
 import { nodeTypes } from "./nodes";
 import { type PublishState, usePublishBoard } from "./usePublishBoard";
 
-const EDGE_MARKER = "kai-edge-dot";
 const GRID_ORDER = [4, 5, 3, 7, 1, 8, 0, 2, 6];
-const defaultEdgeOptions = { type: "step", markerEnd: EDGE_MARKER, style: { stroke: "#555", strokeWidth: 2 } };
 
 export function Board(props: { agentIdentity: string | undefined; overlay: ReactNode }) {
   return (
@@ -111,13 +110,7 @@ function BoardInner({ agentIdentity, overlay }: { agentIdentity: string | undefi
       </aside>
 
       <div ref={stage} className="relative min-w-0 flex-1 bg-page">
-        <svg className="absolute h-0 w-0" aria-hidden>
-          <defs>
-            <marker id={EDGE_MARKER} viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7">
-              <circle cx="5" cy="5" r="4" fill="#555" />
-            </marker>
-          </defs>
-        </svg>
+        <EdgeMarkerDefs />
         <ReactFlow<BoardNode, BoardEdge>
           nodes={nodes}
           edges={edges}
