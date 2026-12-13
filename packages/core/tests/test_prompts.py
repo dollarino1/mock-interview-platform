@@ -29,3 +29,17 @@ def test_content_is_substituted_verbatim(text: str) -> None:
     prompt = render_interviewer_prompt(_problem(Level.EASY, text))
     assert text in prompt
     assert "- (none)" in prompt  # empty lists render explicitly
+
+
+def test_phase_prompts_render_every_phase() -> None:
+    from interview_core.phases import Phase
+    from interview_core.prompts import PhasePrompts
+
+    easy, hard = PhasePrompts(Level.EASY, 35), PhasePrompts(Level.HARD, 60)
+    for phase in Phase:
+        text = easy.enter(phase)
+        assert text.startswith("[Phase]") and f'"{phase.value}"' in text and "$" not in text
+    assert "optional" in easy.enter(Phase.ESTIMATION)
+    assert "optional" not in hard.enter(Phase.ESTIMATION)
+    assert "(about 7 minutes)" in hard.enter(Phase.ESTIMATION)
+    assert "Time is up for intro" in easy.time_up(Phase.INTRO, Phase.REQUIREMENTS)

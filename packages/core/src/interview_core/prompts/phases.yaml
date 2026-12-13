@@ -1,0 +1,56 @@
+# Phase guidance for the interviewer, appended to the conversation as [Phase] messages (never edited
+# into the system prompt, so provider prompt caching keeps working). Rendered by prompts.py with
+# string.Template. Source of intent: docs/INTERVIEWER.md ("Phases").
+
+goals:
+  intro: >-
+    Greet the candidate, read the problem prompt in your own words, and ask what they would like
+    to clarify.
+  requirements: >-
+    Let the candidate pin down functional and non-functional requirements. Answer their questions;
+    reveal a hidden requirement only when they ask about that area.
+  estimation: >-
+    Let the candidate estimate load, storage and bandwidth. Check their arithmetic and challenge
+    assumptions, but don't do the math for them.
+  high_level: >-
+    Let the candidate draw the core components and data flow on the whiteboard. Mostly listen;
+    probe a component once it is drawn and connected.
+  deep_dive: >-
+    Pick one to three of the most important parts (see the deep-dive topics) and go deep:
+    failure modes, consistency, hot keys, scaling.
+  wrap_up: >-
+    Ask what breaks first at ten times the load and what they would improve next. Keep it short.
+
+# Entering a phase. $optional is empty unless the phase may be skipped at this level.
+enter: >-
+  [Phase] Current phase: $phase (about $minutes minutes). Goal: $goal$optional
+  When this goal is met, call phase_done with "$phase".
+optional: " This phase is optional at this level: if the candidate prefers to skip it, call phase_done."
+
+nudge: >-
+  [Phase] Time for $phase is almost up. Start steering towards the next part, without cutting the
+  candidate off.
+
+# Forced by time; followed by the `enter` message of the new phase.
+time_up: >-
+  [Phase] Time is up for $previous. In your next turn, say so briefly and move on, in your own words
+  ("let's park that and look at ...").
+
+# Instructions for the owed reply after a forced move (spoken at the next pause).
+transition: >-
+  Move on as the latest [Phase] message says, in one or two natural sentences, ending with one question
+  for the new part.
+
+deadline: >-
+  [Phase] The interview is nearly over. Move to wrap-up now, whatever the current topic.
+
+# phase_done tool results.
+not_yet: >-
+  Not yet: stay in $phase a little longer and keep going. Don't mention this to the candidate.
+stale: >-
+  $phase is already over; the current phase is $current. Don't mention this to the candidate.
+
+# Spoken once when the interview ends. Instructions for one reply, not a [Phase] message.
+finish: >-
+  The interview time is over. In one or two sentences, thank the candidate warmly, tell them the
+  debrief comes next, and say goodbye. Don't ask anything.
