@@ -87,7 +87,8 @@ fails, try a bigger open model for the observer only.
 - [x] Scoring job (in-process, `debriefs` row as the job; gpt-oss-120b on Groq at high effort), Pydantic-validated,
       every score cites transcript lines / board revisions that are checked to exist
 - [ ] First real scoring run (needs Groq tokens)
-- [ ] Debrief page: scores, strengths/gaps, transcript, board replay
+- [x] Debrief page: scores with evidence links, strengths/gaps, hidden requirements, transcript, board replay
+      (`?debrief=<session id>`)
 - [ ] **Eval set**: 15–20 scripted sessions with human-assigned scores, plus checks for answer leaking,
       reply length, and observer relevance. Run on every prompt/model change.
 
