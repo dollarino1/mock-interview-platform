@@ -15,7 +15,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Board } from "./board/Board";
 import { DATA_TOPIC } from "./board/usePublishBoard";
 import type { ChatMessage, CreateSessionResponse, ProblemPublic } from "./generated/contracts";
-import { type PhaseClock, phaseLabel, useNow, usePhase } from "./usePhase";
+import { type PhaseClock, phaseLabel, useAgentEvents, useNow } from "./agentEvents";
 
 /** Within this distance of the bottom, the captions keep following new lines. */
 const PIN_SLACK_PX = 40;
@@ -72,7 +72,7 @@ type Tab = "whiteboard" | "requirements";
 
 function CallScreen({ problem }: { problem: ProblemPublic }) {
   const { agent } = useVoiceAssistant();
-  const clock = usePhase();
+  const { clock, revealed } = useAgentEvents();
   const [tab, setTab] = useState<Tab>("whiteboard");
   return (
     <>
@@ -117,7 +117,7 @@ function CallScreen({ problem }: { problem: ProblemPublic }) {
           agentIdentity={agent?.identity}
           overlay={
             tab === "requirements" ? (
-              <RequirementsPanel problem={problem} />
+              <RequirementsPanel problem={problem} revealed={revealed} />
             ) : (
               <PromptChip problem={problem} />
             )
@@ -166,31 +166,39 @@ function Timer({ durationMin, clock }: { durationMin: number; clock: PhaseClock 
   );
 }
 
-/** Requirements tab: the scale and constraints the candidate knows so far (docs/DESIGN.md). */
-function RequirementsPanel({ problem }: { problem: ProblemPublic }) {
+const REQ_ROW =
+  "flex items-center justify-between gap-3 rounded-sm border border-hairline bg-card px-2.5 py-2 text-[13px]";
+
+/**
+ * Requirements tab (docs/DESIGN.md): the scale numbers the level gives, then the hidden
+ * requirements Kai has told the candidate (all of them from the start on easy).
+ */
+function RequirementsPanel({ problem, revealed }: { problem: ProblemPublic; revealed: string[] }) {
   const scale = Object.entries(problem.scale);
   return (
-    <div className="absolute top-5 left-5 z-[5] w-[340px] rounded-panel border border-line bg-panel p-4">
+    <div className="absolute top-5 left-5 z-[5] max-h-[calc(100%-40px)] w-[340px] overflow-y-auto rounded-panel border border-line bg-panel p-4">
       <p className="font-mono text-[11px] tracking-[0.3px] text-ink-eyebrow uppercase">
         Scale &amp; Constraints
       </p>
-      {scale.length > 0 ? (
+      {scale.length === 0 && revealed.length === 0 ? (
+        <p className="mt-2.5 text-[13px] leading-[18px] text-ink-muted">
+          No numbers given at this level. Ask Kai about scale and constraints; what you learn
+          shows up here.
+        </p>
+      ) : (
         <ul className="mt-2.5 flex flex-col gap-2">
           {scale.map(([k, v]) => (
-            <li
-              key={k}
-              className="flex items-center justify-between gap-3 rounded-sm border border-hairline bg-card px-2.5 py-2 text-[13px]"
-            >
+            <li key={k} className={REQ_ROW}>
               <span>{k.replaceAll("_", " ")}</span>
               <span className="font-mono text-[11px] text-geo-green">{v}</span>
             </li>
           ))}
+          {revealed.map((r) => (
+            <li key={r} className={REQ_ROW}>
+              <span>{r}</span>
+            </li>
+          ))}
         </ul>
-      ) : (
-        <p className="mt-2.5 text-[13px] leading-[18px] text-ink-muted">
-          No numbers given at this level. Ask Kai about scale and constraints; what you learn is
-          yours to note on the board.
-        </p>
       )}
     </div>
   );

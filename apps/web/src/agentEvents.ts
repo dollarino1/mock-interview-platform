@@ -1,12 +1,19 @@
 import { useRoomContext } from "@livekit/components-react";
 import { useEffect, useState } from "react";
-import type { Contracts, Phase, PhaseUpdated } from "./generated/contracts";
+import type { Contracts, Phase, PhaseUpdated, RequirementsUpdated } from "./generated/contracts";
 
 /** Typed by the generated contracts, so a rename on the Python side fails the TS build. */
 export const AGENT_TOPIC: Contracts["agent_topic"] = "kai.events";
 
 /** Latest phase status plus the local time it arrived: countdowns run from there. */
 export type PhaseClock = PhaseUpdated & { receivedAt: number };
+
+export type AgentEvents = {
+  /** Null until Kai's first phase update. */
+  clock: PhaseClock | null;
+  /** Hidden requirements the candidate has been told, in reveal order. */
+  revealed: string[];
+};
 
 const PHASE_LABELS: Record<Phase, string> = {
   intro: "Intro",
@@ -23,10 +30,8 @@ export function phaseLabel(phase: Phase): string {
 
 /** The agent is trusted, but a malformed message must not crash the call screen. */
 function isPhaseUpdated(value: unknown): value is PhaseUpdated {
-  if (typeof value !== "object" || value === null) return false;
   const m = value as Record<string, unknown>;
   return (
-    m.v === 1 &&
     m.type === "phase.updated" &&
     typeof m.phase === "string" &&
     m.phase in PHASE_LABELS &&
@@ -35,10 +40,19 @@ function isPhaseUpdated(value: unknown): value is PhaseUpdated {
   );
 }
 
-/** Phase updates from Kai on `kai.events`. Null until the agent's first update arrives. */
-export function usePhase(): PhaseClock | null {
+function isRequirementsUpdated(value: unknown): value is RequirementsUpdated {
+  const m = value as Record<string, unknown>;
+  return (
+    m.type === "requirements.updated" &&
+    Array.isArray(m.revealed) &&
+    m.revealed.every((r) => typeof r === "string")
+  );
+}
+
+/** Everything Kai sends on `kai.events` (one handler per topic is allowed, so one hook). */
+export function useAgentEvents(): AgentEvents {
   const room = useRoomContext();
-  const [clock, setClock] = useState<PhaseClock | null>(null);
+  const [events, setEvents] = useState<AgentEvents>({ clock: null, revealed: [] });
 
   useEffect(() => {
     room.registerTextStreamHandler(AGENT_TOPIC, (reader) => {
@@ -49,13 +63,21 @@ export function usePhase(): PhaseClock | null {
         } catch {
           return;
         }
-        if (isPhaseUpdated(parsed)) setClock({ ...parsed, receivedAt: Date.now() });
+        if (typeof parsed !== "object" || parsed === null) return;
+        if ((parsed as { v?: unknown }).v !== 1) return;
+        if (isPhaseUpdated(parsed)) {
+          const clock = { ...parsed, receivedAt: Date.now() };
+          setEvents((e) => ({ ...e, clock }));
+        } else if (isRequirementsUpdated(parsed)) {
+          const { revealed } = parsed;
+          setEvents((e) => ({ ...e, revealed }));
+        }
       });
     });
     return () => room.unregisterTextStreamHandler(AGENT_TOPIC);
   }, [room]);
 
-  return clock;
+  return events;
 }
 
 /** Re-renders every second while mounted. */
