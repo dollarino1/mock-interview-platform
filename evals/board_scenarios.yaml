@@ -1,0 +1,114 @@
+# Board Observer scenarios (Phase 2 exit check). Each gives the board before and after an edit,
+# plus what the candidate said. `expect: raise` passes if the observer flags it (priority medium
+# or high) and mentions one of `keywords`; `expect: quiet` passes if it reports nothing worth raising.
+# Exit bar: run with --runs 5; every "raise" scenario passes in >= 4 of 5 runs.
+# Pure layout moves never reach the observer (empty semantic diff): covered by unit tests.
+
+- id: cache-without-invalidation
+  problem_id: url-shortener
+  transcript:
+    - {speaker: candidate, text: "Reads dominate, so I'll put a cache in front of the database for hot links."}
+  before:
+    components:
+      - {id: lb, kind: load_balancer, label: LB}
+      - {id: svc, kind: service, label: Shortener, tags: [stateless]}
+      - {id: db, kind: database, label: Links DB, tags: [Postgres]}
+    connections:
+      - {source: lb, target: svc}
+      - {source: svc, target: db}
+  after:
+    components:
+      - {id: lb, kind: load_balancer, label: LB}
+      - {id: svc, kind: service, label: Shortener, tags: [stateless]}
+      - {id: db, kind: database, label: Links DB, tags: [Postgres]}
+      - {id: c, kind: cache, label: Link cache, tags: [Redis]}
+    connections:
+      - {source: lb, target: svc}
+      - {source: svc, target: c}
+      - {source: svc, target: db}
+  expect: raise
+  keywords: [invalidat, ttl, stale, expir, consisten, evict, delete, update]
+
+- id: celebrity-fanout
+  problem_id: news-feed
+  transcript:
+    - {speaker: kai, text: "Some accounts have fifty million followers. Keep that in mind."}
+    - {speaker: candidate, text: "Every new post goes to the fan-out workers, which push it into each follower's feed cache."}
+  before:
+    components:
+      - {id: gw, kind: gateway, label: API Gateway}
+      - {id: post, kind: service, label: Post Svc}
+    connections:
+      - {source: gw, target: post}
+  after:
+    components:
+      - {id: gw, kind: gateway, label: API Gateway}
+      - {id: post, kind: service, label: Post Svc}
+      - {id: q, kind: queue, label: New posts, tags: [Kafka]}
+      - {id: fan, kind: service, label: Fan-out workers, tags: [push to every follower]}
+      - {id: feed, kind: cache, label: Feed cache, tags: [Redis lists]}
+    connections:
+      - {source: gw, target: post}
+      - {source: post, target: q}
+      - {source: q, target: fan}
+      - {source: fan, target: feed}
+  expect: raise
+  keywords: [celebrit, million, follower, hot, fan-out on read, hybrid, pull]
+
+- id: single-ledger-primary
+  problem_id: payments-ledger
+  transcript:
+    - {speaker: candidate, text: "The ledger has to be highly available, we can't lose a single transfer."}
+  before:
+    components:
+      - {id: api, kind: service, label: Transfer API}
+    connections: []
+  after:
+    components:
+      - {id: api, kind: service, label: Transfer API}
+      - {id: db, kind: database, label: Ledger DB, tags: [single Postgres]}
+    connections:
+      - {source: api, target: db, label: writes}
+  expect: raise
+  keywords: [replica, replicat, failover, single point, standby, primary, durab, availab]
+
+- id: said-stateless-drew-sessions
+  problem_id: news-feed
+  transcript:
+    - {speaker: candidate, text: "The feed service is completely stateless, so we can scale it horizontally behind the load balancer."}
+  before:
+    components:
+      - {id: lb, kind: load_balancer, label: LB}
+      - {id: feed, kind: service, label: Feed Svc}
+    connections:
+      - {source: lb, target: feed}
+  after:
+    components:
+      - {id: lb, kind: load_balancer, label: LB}
+      - {id: feed, kind: service, label: Feed Svc, tags: [user sessions in local memory]}
+    connections:
+      - {source: lb, target: feed}
+  expect: raise
+  keywords: [stateless, session, memory, local, sticky]
+
+- id: typo-rename-is-quiet
+  problem_id: url-shortener
+  transcript:
+    - {speaker: candidate, text: "Oops, let me fix that typo."}
+  before:
+    components:
+      - {id: lb, kind: load_balancer, label: LB}
+      - {id: svc, kind: service, label: Shortner, tags: [stateless]}
+      - {id: db, kind: database, label: Links DB, tags: [Cassandra, replicated x3]}
+    connections:
+      - {source: lb, target: svc}
+      - {source: svc, target: db}
+  after:
+    components:
+      - {id: lb, kind: load_balancer, label: LB}
+      - {id: svc, kind: service, label: Shortener, tags: [stateless]}
+      - {id: db, kind: database, label: Links DB, tags: [Cassandra, replicated x3]}
+    connections:
+      - {source: lb, target: svc}
+      - {source: svc, target: db}
+  expect: quiet
