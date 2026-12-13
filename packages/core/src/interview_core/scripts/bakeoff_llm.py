@@ -394,6 +394,7 @@ async def _main() -> None:
     parser.add_argument("--model", action="append", required=True, help="provider:model")
     parser.add_argument("--effort", choices=["low", "medium", "high"])
     parser.add_argument("--conversations", type=Path, default=Path("evals/conversations.yaml"))
+    parser.add_argument("--only", nargs="*", help="conversation ids to run (default: all)")
     parser.add_argument("--content", type=Path, default=Path("content"))
     parser.add_argument("--out", type=Path, default=Path("bakeoff-out"))
     args = parser.parse_args()
@@ -401,6 +402,8 @@ async def _main() -> None:
     config = load_llm_config()
     raw = yaml.safe_load(args.conversations.read_text(encoding="utf-8"))
     conversations = [Conversation.model_validate(c) for c in raw]
+    if args.only:
+        conversations = [c for c in conversations if c.id in set(args.only)]
     # Models run concurrently; turns within a conversation are sequential (they depend on replies).
     results = await asyncio.gather(
         *(_run_model(config, m, conversations, args.content, args.effort) for m in args.model)
