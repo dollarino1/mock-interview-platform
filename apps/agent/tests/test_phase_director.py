@@ -1,0 +1,61 @@
+from interview_agent.phase_director import Directive, PhaseDirector
+from interview_core.phases import Phase
+from interview_core.problem import Level
+
+# Easy, 35 min: intro 60 s, requirements 300 s; wrap-up deadline at 2100 - 240 = 1860 s.
+
+
+def _director() -> PhaseDirector:
+    return PhaseDirector(Level.EASY, 35, start=0)
+
+
+def test_opens_in_the_intro_phase() -> None:
+    opening = _director().opening()
+    assert opening.startswith("[Phase]") and '"intro"' in opening
+
+
+def test_tool_answers_with_the_next_phase_or_not_yet() -> None:
+    d = _director()
+    answer = d.phase_done(Phase.INTRO, 5)
+    assert '"requirements"' in answer and answer.startswith("[Phase]")
+    assert "Not yet" in d.phase_done(Phase.REQUIREMENTS, 10)  # too early
+    assert "already over" in d.phase_done(Phase.INTRO, 11)  # stale
+
+
+def test_nudge_is_context_only() -> None:
+    d = _director()
+    d.phase_done(Phase.INTRO, 0)
+    directive = d.tick(240)  # 80% of requirements
+    assert directive is not None and directive.context is not None
+    assert directive.owe is None and directive.finish is None and not directive.end
+
+
+def test_forced_move_adds_context_and_owes_a_transition() -> None:
+    d = _director()
+    directive = d.tick(72)  # intro forced at 120% of 60 s (no nudge first: 80% passed too)
+    assert directive is not None and directive.context is not None
+    assert "Time is up for intro" in directive.context and '"requirements"' in directive.context
+    assert directive.owe is not None
+
+
+def test_deadline_moves_to_wrap_up_and_the_end_asks_for_a_goodbye() -> None:
+    d = _director()
+    deadline = d.tick(1860)
+    assert deadline is not None and deadline.context is not None and '"wrap_up"' in deadline.context
+    assert deadline.owe is not None
+    end = None
+    t = 1860.0
+    while end is None or end.finish is None:
+        t += 1
+        end = d.tick(t)
+    assert end.finish is not None and "goodbye" in end.finish
+    assert d.tick(t + 1) is None
+
+
+def test_ending_wrap_up_by_tool_makes_that_reply_the_goodbye() -> None:
+    d = _director()
+    d.tick(1860)  # wrap-up from 1860, budget 240 s; signal allowed after 72 s
+    answer = d.phase_done(Phase.WRAP_UP, 1960)
+    assert "goodbye" in answer
+    assert d.tick(1961) == Directive(end=True)
+    assert d.tick(1962) is None
