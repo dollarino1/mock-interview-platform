@@ -29,6 +29,10 @@ call_sites:
     max_tokens: 800
     reasoning_effort: medium
   scoring:
-    provider: deepseek
-    model: deepseek-v4-pro
+    # Chosen 2026-12-13: the Groq key is already set; latency doesn't matter for scoring, so it
+    # thinks hard. The eval set decides if it meets the bar (deepseek-v4-pro was the plan; its key
+    # isn't set and its first-party API processes data in China - ROADMAP open decision 3).
+    provider: groq
+    model: openai/gpt-oss-120b
     max_tokens: 8000
+    reasoning_effort: high
