@@ -8,7 +8,7 @@ const LEVELS: { id: Level; label: string; blurb: string }[] = [
   { id: "hard", label: "Hard", blurb: "60 min · vague scope · skeptical interviewer" },
 ];
 
-// The call screen pulls in the WebRTC stack (~400 kB); the level picker shouldn't wait for it.
+// The call screen pulls in WebRTC + React Flow; the level picker shouldn't wait for them.
 const Interview = lazy(() => import("./Interview").then((m) => ({ default: m.Interview })));
 
 type Problems =
@@ -64,8 +64,8 @@ export function App() {
 
   if (start.state === "started") {
     return (
-      <div className="min-h-full">
-        {header}
+      // The call screen has its own top bar (title, timer, End) and fills the viewport.
+      <div className="h-full overflow-hidden">
         <Suspense fallback={<p className="px-6 py-10 text-ink-muted">Connecting…</p>}>
           <Interview session={start.session} onLeave={() => setStart({ state: "idle" })} />
         </Suspense>

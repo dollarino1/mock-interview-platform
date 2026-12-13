@@ -9,8 +9,9 @@ export default defineConfig({
     proxy: { "/api": "http://127.0.0.1:8010" },
   },
   build: {
-    // The lazily loaded call screen is ~630 kB, almost all livekit-client (WebRTC); it can't be
-    // split further usefully. The entry chunk stays ~225 kB.
-    chunkSizeWarningLimit: 700,
+    // The lazily loaded call screen is ~830 kB (~235 kB gzipped): livekit-client (WebRTC, ~630 kB)
+    // plus React Flow (~180 kB). The entry chunk stays ~225 kB. Manual vendor chunk groups were
+    // tried and broke React Flow's module init order at runtime, so the call screen stays one chunk.
+    chunkSizeWarningLimit: 900,
   },
 });

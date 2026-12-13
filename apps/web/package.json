@@ -8,10 +8,11 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "gen:types": "uv run python -m interview_core.scripts.export_schema src/generated/contracts.schema.json && json2ts -i src/generated/contracts.schema.json -o src/generated/contracts.ts --additionalProperties false --bannerComment \"/* Generated from packages/core (Pydantic). Do not edit: npm run gen:types */\""
+    "gen:types": "uv run python -m interview_core.scripts.export_schema src/generated/contracts.schema.json && json2ts -i src/generated/contracts.schema.json -o src/generated/contracts.ts --additionalProperties false --maxItems -1 --bannerComment \"/* Generated from packages/core (Pydantic). Do not edit: npm run gen:types */\""
   },
   "dependencies": {
     "@livekit/components-react": "^2.9.26",
+    "@xyflow/react": "^12.12.1",
     "livekit-client": "^2.26.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

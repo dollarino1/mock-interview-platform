@@ -48,3 +48,7 @@ body {
   color: var(--color-ink);
   font-family: var(--font-sans);
 }
+
+#root {
+  height: 100%;
+}
