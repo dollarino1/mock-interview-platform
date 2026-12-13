@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getHistory } from "./api";
 import type { SessionHistory, SessionSummary } from "./generated/contracts";
+import { panel } from "./ui";
 
 type Load = { state: "loading" } | { state: "ready"; history: SessionHistory } | { state: "error"; message: string };
 
@@ -17,7 +18,7 @@ function when(iso: string): string {
 }
 
 /** The signed-in user's past interviews (newest first) and their usage against the daily caps. */
-export function History({ onOpen }: { onOpen: (sessionId: string) => void }) {
+export function History({ onOpen, guest }: { onOpen: (sessionId: string) => void; guest: boolean }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
 
   useEffect(() => {
@@ -40,14 +41,16 @@ export function History({ onOpen }: { onOpen: (sessionId: string) => void }) {
     <section className="mt-12">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-xl font-bold">Your interviews</h2>
-        <p className="font-mono text-xs text-ink-muted">
-          {usage.sessions} of {usage.session_limit} interviews in the last 24 h
+        <p className="font-mono text-[11px] text-ink-eyebrow">
+          {guest
+            ? `${usage.sessions} of ${usage.session_limit} free interview used`
+            : `${usage.sessions} of ${usage.session_limit} interviews in the last 24 h`}
         </p>
       </div>
       {sessions.length === 0 ? (
         <p className="mt-3 text-sm text-ink-muted">No interviews yet. Your debriefs will be listed here.</p>
       ) : (
-        <ul className="mt-3 divide-y divide-hairline rounded-card border border-line bg-panel">
+        <ul className={`mt-3 divide-y divide-hairline overflow-hidden ${panel}`}>
           {sessions.map((s) => (
             <li key={s.session_id}>
               <button

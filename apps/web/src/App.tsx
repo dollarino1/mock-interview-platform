@@ -1,13 +1,15 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { createSession, getMe, listProblems, logout } from "./api";
+import { ApiError, createSession, getMe, listProblems, logout } from "./api";
 import type { CreateSessionResponse, Level, ProblemPublic, UserPublic } from "./generated/contracts";
 import { History } from "./History";
 import { SignIn } from "./SignIn";
+import { Brand, Eyebrow, KaiFox, PillButton, panel, pill } from "./ui";
 
-const LEVELS: { id: Level; label: string; blurb: string }[] = [
-  { id: "easy", label: "Easy", blurb: "35 min · scale given · supportive hints" },
-  { id: "medium", label: "Medium", blurb: "45 min · ask for scale · hints when stuck" },
-  { id: "hard", label: "Hard", blurb: "60 min · vague scope · skeptical interviewer" },
+/** Level cards look like the mock's whiteboard blocks: coloured title bar, mono tag bar. */
+const LEVELS: { id: Level; label: string; tags: [string, string]; blurb: string; bar: string }[] = [
+  { id: "easy", label: "Easy", tags: ["35 min", "scale given"], blurb: "Supportive, with hints when you're stuck.", bar: "bg-geo-green text-[#111]" },
+  { id: "medium", label: "Medium", tags: ["45 min", "ask for scale"], blurb: "Neutral. Hints only when you're clearly stuck.", bar: "bg-geo-blue text-white" },
+  { id: "hard", label: "Hard", tags: ["60 min", "vague scope"], blurb: "Skeptical senior interviewer. No hints.", bar: "bg-geo-purple text-white" },
 ];
 
 // The call screen pulls in WebRTC + React Flow; the level picker shouldn't wait for them.
@@ -24,26 +26,26 @@ type Start =
   | { state: "starting" }
   | { state: "started"; session: CreateSessionResponse }
   | { state: "debrief"; sessionId: string }
-  | { state: "error"; message: string };
+  | { state: "error"; message: string; needsSignIn: boolean };
 
 function initialStart(): Start {
   const sessionId = new URLSearchParams(window.location.search).get("debrief");
   return sessionId ? { state: "debrief", sessionId } : { state: "idle" };
 }
 
-type Auth =
-  | { state: "loading" }
-  | { state: "signed_out" }
-  | { state: "signed_in"; user: UserPublic }
-  | { state: "error"; message: string };
+type Auth = { state: "loading" } | { state: "ready"; user: UserPublic | null } | { state: "error"; message: string };
 
-/** Everything needs a signed-in user (interviews and debriefs are per account). */
+/**
+ * No sign-in needed to try Kai: the first interview starts as a guest. Sign-in is offered in the
+ * header, and asked for once the free interview is used (the API answers 403).
+ */
 export function App() {
   const [auth, setAuth] = useState<Auth>({ state: "loading" });
+  const [signingIn, setSigningIn] = useState(() => new URLSearchParams(window.location.search).has("auth_error"));
 
   function refresh() {
     getMe()
-      .then((user) => setAuth(user ? { state: "signed_in", user } : { state: "signed_out" }))
+      .then((user) => setAuth({ state: "ready", user }))
       .catch((e: unknown) => setAuth({ state: "error", message: String(e) }));
   }
 
@@ -51,22 +53,41 @@ export function App() {
 
   async function signOut() {
     await logout().catch(() => undefined); // signed out locally either way
-    setAuth({ state: "signed_out" });
+    setAuth({ state: "ready", user: null });
   }
 
-  switch (auth.state) {
-    case "loading":
-      return null;
-    case "error":
-      return <p className="px-6 py-10 text-geo-red">Couldn't reach the server: {auth.message}</p>;
-    case "signed_out":
-      return <SignIn onSignedIn={refresh} />;
-    case "signed_in":
-      return <Workspace user={auth.user} onSignOut={() => void signOut()} />;
+  if (auth.state === "loading") return null;
+  if (auth.state === "error") {
+    return <p className="px-6 py-10 text-geo-red">Couldn't reach the server: {auth.message}</p>;
   }
+  if (signingIn) {
+    return (
+      <SignIn
+        onSignedIn={() => {
+          setSigningIn(false);
+          refresh();
+        }}
+        onCancel={() => setSigningIn(false)}
+      />
+    );
+  }
+  return (
+    <Workspace
+      user={auth.user}
+      onSignIn={() => setSigningIn(true)}
+      onSignOut={() => void signOut()}
+      onSessionStarted={refresh}
+    />
+  );
 }
 
-function Workspace({ user, onSignOut }: { user: UserPublic; onSignOut: () => void }) {
+function Workspace(props: {
+  user: UserPublic | null;
+  onSignIn: () => void;
+  onSignOut: () => void;
+  onSessionStarted: () => void;
+}) {
+  const { user } = props;
   const [level, setLevel] = useState<Level>("easy");
   const [problemId, setProblemId] = useState<string>(""); // "" = random
   const [problems, setProblems] = useState<Problems>({ state: "loading" });
@@ -101,31 +122,13 @@ function Workspace({ user, onSignOut }: { user: UserPublic; onSignOut: () => voi
     setStart({ state: "starting" });
     try {
       const session = await createSession({ level, problem_id: problemId || null });
+      props.onSessionStarted(); // a first interview makes this browser a guest
       setStart({ state: "started", session });
     } catch (e) {
-      setStart({ state: "error", message: e instanceof Error ? e.message : String(e) });
+      const needsSignIn = e instanceof ApiError && e.status === 403;
+      setStart({ state: "error", message: e instanceof Error ? e.message : String(e), needsSignIn });
     }
   }
-
-  const header = (
-    <header className="flex h-14 items-center justify-between gap-4 border-b border-hairline px-6">
-      <span>
-        <span className="font-bold">System Design Mock</span>
-        <span className="ml-3 text-sm text-ink-muted">with Kai</span>
-      </span>
-      <span className="flex min-w-0 items-center gap-3 text-sm">
-        {user.avatar_url && <img src={user.avatar_url} alt="" className="h-7 w-7 rounded-full" />}
-        <span className="truncate text-ink-muted">{user.name || user.email}</span>
-        <button
-          type="button"
-          onClick={onSignOut}
-          className="shrink-0 rounded-pill border border-line px-3 py-1 text-ink-muted hover:border-btn hover:text-ink"
-        >
-          Sign out
-        </button>
-      </span>
-    </header>
-  );
 
   if (start.state === "started") {
     return (
@@ -149,12 +152,46 @@ function Workspace({ user, onSignOut }: { user: UserPublic; onSignOut: () => voi
     );
   }
 
+  const member = user !== null && !user.is_guest;
+
   return (
     <div className="min-h-full">
-      {header}
+      <header className="flex h-[60px] items-center justify-between gap-4 border-b border-hairline px-5">
+        <Brand />
+        <span className="flex min-w-0 items-center gap-3 text-sm">
+          {member ? (
+            <>
+              {user.avatar_url && <img src={user.avatar_url} alt="" className="h-7 w-7 rounded-full" />}
+              <span className="truncate text-ink-muted">{user.name || user.email}</span>
+              <PillButton variant="danger" onClick={props.onSignOut}>
+                Sign out
+              </PillButton>
+            </>
+          ) : (
+            <PillButton variant="outline" onClick={props.onSignIn}>
+              Sign in
+            </PillButton>
+          )}
+        </span>
+      </header>
 
       <main className="mx-auto max-w-3xl px-4 py-10">
-        <p className="font-mono text-xs uppercase tracking-widest text-ink-eyebrow">New interview</p>
+        <section className="flex items-center gap-4 rounded-panel border border-line bg-navy p-4">
+          <div className="flex h-[68px] w-[68px] shrink-0 items-center justify-center rounded-card border border-line bg-page">
+            <KaiFox speaking={false} />
+          </div>
+          <div>
+            <p className="font-bold text-white">
+              Kai <span className="ml-1 font-mono text-[11px] font-normal text-ink-eyebrow">Principal Interviewer</span>
+            </p>
+            <p className="mt-1 text-sm leading-5 text-ink-muted">
+              Pick a level and a problem. I'll interview you by voice while you design on the whiteboard,
+              then you get a scored debrief.
+            </p>
+          </div>
+        </section>
+
+        <Eyebrow className="mt-10">New interview</Eyebrow>
         <h1 className="mt-2 text-3xl font-bold">Choose your level</h1>
 
         <div className="mt-6 grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Level">
@@ -164,25 +201,29 @@ function Workspace({ user, onSignOut }: { user: UserPublic; onSignOut: () => voi
               role="radio"
               aria-checked={level === l.id}
               onClick={() => selectLevel(l.id)}
-              className={`rounded-card border p-4 text-left transition-colors ${
-                level === l.id ? "border-btn bg-navy" : "border-line bg-panel hover:border-line-input"
+              className={`overflow-hidden rounded-card border-2 bg-panel text-left transition-[border-color,transform] active:scale-[0.99] ${
+                level === l.id ? "border-white" : "border-transparent hover:border-line-input"
               }`}
             >
-              <div className="font-bold">{l.label}</div>
-              <div className="mt-1 text-sm text-ink-muted">{l.blurb}</div>
+              <div className={`px-3 py-2 font-bold ${l.bar}`}>{l.label}</div>
+              <div className="flex justify-between bg-card px-3 py-1.5 font-mono text-[11px] text-ink-muted">
+                <span>{l.tags[0]}</span>
+                <span className="text-white">{l.tags[1]}</span>
+              </div>
+              <p className="px-3 py-2.5 text-sm leading-5 text-ink-muted">{l.blurb}</p>
             </button>
           ))}
         </div>
 
-        <label className="mt-6 block text-sm text-ink-muted" htmlFor="problem">
-          Problem
+        <label className="mt-6 block" htmlFor="problem">
+          <Eyebrow>Problem</Eyebrow>
         </label>
         <select
           id="problem"
           value={problemId}
           onChange={(e) => setProblemId(e.target.value)}
           disabled={problems.state !== "ready"}
-          className="mt-2 w-full rounded-sm border border-line-input bg-field px-3 py-2"
+          className="mt-2 h-[38px] w-full rounded-pill border border-line-input bg-field px-3.5 text-sm text-white outline-none focus:border-ink-accent"
         >
           <option value="">Surprise me</option>
           {problems.state === "ready" &&
@@ -196,17 +237,39 @@ function Workspace({ user, onSignOut }: { user: UserPublic; onSignOut: () => voi
           <p className="mt-2 text-sm text-geo-red">Couldn't load problems: {problems.message}</p>
         )}
 
-        <button
-          onClick={onStart}
-          disabled={start.state === "starting"}
-          className="mt-8 rounded-pill bg-btn px-6 py-3 font-bold transition-colors hover:bg-btn-hover disabled:opacity-60"
-        >
-          {start.state === "starting" ? "Starting…" : "Start interview"}
-        </button>
+        <div className="mt-8 flex flex-wrap items-center gap-4">
+          <button onClick={onStart} disabled={start.state === "starting"} className={`${pill.primary} h-11 px-6`}>
+            {start.state === "starting" ? "Starting…" : "Start interview"}
+          </button>
+          {user === null && (
+            <span className="text-sm text-ink-muted">No account needed for your first interview.</span>
+          )}
+        </div>
 
-        {start.state === "error" && <p className="mt-4 text-geo-red">{start.message}</p>}
+        {start.state === "error" && (
+          <div className={`mt-4 flex flex-wrap items-center justify-between gap-3 p-4 ${panel}`} role="alert">
+            <p className={`text-sm ${start.needsSignIn ? "text-white" : "text-geo-red"}`}>{start.message}</p>
+            {start.needsSignIn && (
+              <PillButton variant="primary" onClick={props.onSignIn}>
+                Sign in
+              </PillButton>
+            )}
+          </div>
+        )}
 
-        <History onOpen={(sessionId) => setStart({ state: "debrief", sessionId })} />
+        {user?.is_guest && start.state !== "error" && (
+          <p className="mt-4 text-sm text-ink-muted">
+            You're trying Kai as a guest.{" "}
+            <button type="button" onClick={props.onSignIn} className="text-ink-accent hover:underline">
+              Sign in
+            </button>{" "}
+            to keep your interviews and practise more.
+          </p>
+        )}
+
+        {user !== null && (
+          <History guest={user.is_guest} onOpen={(sessionId) => setStart({ state: "debrief", sessionId })} />
+        )}
       </main>
     </div>
   );

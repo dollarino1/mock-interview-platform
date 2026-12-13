@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { devLogin, getAuthConfig, oauthLoginUrl } from "./api";
 import type { AuthConfig } from "./generated/contracts";
+import { Brand, Eyebrow, KaiFox, pill } from "./ui";
 
 const PROVIDER_LABELS: Record<AuthConfig["providers"][number], string> = {
   github: "Continue with GitHub",
@@ -23,7 +24,7 @@ function takeAuthError(): string | null {
   return AUTH_ERRORS[code] ?? SIGN_IN_FAILED;
 }
 
-export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
+export function SignIn({ onSignedIn, onCancel }: { onSignedIn: () => void; onCancel: () => void }) {
   const [config, setConfig] = useState<AuthConfig | null>(null);
   const [error, setError] = useState<string | null>(takeAuthError);
   const [email, setEmail] = useState("");
@@ -51,19 +52,21 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
   const nothingEnabled = config !== null && config.providers.length === 0 && !config.dev_login;
 
   return (
-    <div className="flex min-h-full items-center justify-center px-4">
+    <div className="flex min-h-full flex-col items-center justify-center gap-6 px-4 py-10">
+      <Brand />
       <main className="w-full max-w-sm rounded-panel border border-line bg-panel p-8">
-        <p className="font-mono text-xs tracking-widest text-ink-eyebrow uppercase">System Design Mock</p>
-        <h1 className="mt-2 text-2xl font-bold">Sign in to practise with Kai</h1>
-        <p className="mt-2 text-sm text-ink-muted">Your interviews and debriefs are saved to your account.</p>
+        <div className="flex h-[68px] w-[68px] items-center justify-center rounded-card border border-line bg-page">
+          <KaiFox speaking={false} />
+        </div>
+        <h1 className="mt-5 text-2xl font-bold">Sign in to keep practising</h1>
+        <p className="mt-2 text-sm leading-5 text-ink-muted">
+          Your interviews and debriefs are saved to your account. A guest interview you already did
+          comes with you.
+        </p>
 
         <div className="mt-6 flex flex-col gap-3">
           {config?.providers.map((p) => (
-            <a
-              key={p}
-              href={oauthLoginUrl(p)}
-              className="rounded-pill bg-btn px-5 py-3 text-center font-bold transition-colors hover:bg-btn-hover"
-            >
+            <a key={p} href={oauthLoginUrl(p)} className={`${pill.primary} h-11`}>
               {PROVIDER_LABELS[p]}
             </a>
           ))}
@@ -71,8 +74,8 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
 
         {config?.dev_login && (
           <form onSubmit={onDevLogin} className="mt-6 border-t border-hairline pt-6">
-            <label htmlFor="dev-email" className="block text-sm text-ink-muted">
-              Development sign-in (no provider)
+            <label htmlFor="dev-email">
+              <Eyebrow>Development sign-in</Eyebrow>
             </label>
             <div className="mt-2 flex gap-2">
               <input
@@ -82,12 +85,9 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="min-w-0 flex-1 rounded-pill border border-line-input bg-field px-4 py-2 text-sm outline-none focus:border-btn"
+                className="h-[38px] min-w-0 flex-1 rounded-pill border border-line-input bg-field px-3.5 text-sm text-white outline-none placeholder:text-ink-subtle focus:border-ink-accent"
               />
-              <button
-                type="submit"
-                className="rounded-pill border border-btn-outline px-4 py-2 text-sm font-bold hover:border-btn"
-              >
+              <button type="submit" className={pill.outline}>
                 Sign in
               </button>
             </div>
@@ -106,6 +106,9 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
           </p>
         )}
       </main>
+      <button type="button" onClick={onCancel} className="text-sm text-ink-muted hover:text-white">
+        ← Back
+      </button>
     </div>
   );
 }

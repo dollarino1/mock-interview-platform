@@ -7,6 +7,7 @@ import { fromDesignGraph } from "./board/model";
 import { nodeTypes } from "./board/nodes";
 import type { DebriefView, Evidence, PhaseRecord } from "./generated/contracts";
 import { phaseLabel } from "./phases";
+import { Brand, Eyebrow, PillButton, panel } from "./ui";
 
 const POLL_MS = 3000;
 /** The agent reports the session finished a few seconds after the call ends; past this, say so. */
@@ -81,15 +82,13 @@ export function Debrief({ sessionId, onDone }: { sessionId: string; onDone: () =
     <Shell onDone={onDone}>
       <section className="flex flex-wrap items-end justify-between gap-6">
         <div>
-          <p className="font-mono text-xs tracking-widest text-ink-eyebrow uppercase">
-            Debrief · {view.problem.level}
-          </p>
+          <Eyebrow>Debrief · {view.problem.level}</Eyebrow>
           <h1 className="mt-2 text-3xl font-bold">{view.problem.title}</h1>
           <StatusLine view={view} slow={slow} />
         </div>
         {view.overall !== null && (
           <div className="text-right">
-            <p className="font-mono text-xs tracking-widest text-ink-eyebrow uppercase">Overall</p>
+            <Eyebrow>Overall</Eyebrow>
             <p className="font-mono text-4xl font-bold">
               {view.overall.toFixed(1)}
               <span className="text-lg text-ink-muted"> / 5</span>
@@ -108,7 +107,7 @@ export function Debrief({ sessionId, onDone }: { sessionId: string; onDone: () =
           <h2 className="mt-10 text-xl font-bold">Scores</h2>
           <div className="mt-4 grid gap-3">
             {view.debrief.scores.map((s) => (
-              <article key={s.dimension} className="rounded-card border border-line bg-panel p-4">
+              <article key={s.dimension} className={`p-4 ${panel}`}>
                 <div className="flex items-baseline justify-between gap-4">
                   <div>
                     <h3 className="font-bold">{titleCase(s.dimension)}</h3>
@@ -169,15 +168,11 @@ export function Debrief({ sessionId, onDone }: { sessionId: string; onDone: () =
 function Shell({ children, onDone }: { children: ReactNode; onDone: () => void }) {
   return (
     <div className="min-h-full">
-      <header className="flex h-14 items-center justify-between border-b border-hairline px-6">
-        <span className="font-bold">System Design Mock</span>
-        <button
-          type="button"
-          onClick={onDone}
-          className="rounded-pill border border-line px-4 py-1.5 text-sm text-ink-muted hover:border-btn hover:text-ink"
-        >
+      <header className="flex h-[60px] items-center justify-between border-b border-hairline px-5">
+        <Brand />
+        <PillButton variant="outline" onClick={onDone}>
           New interview
-        </button>
+        </PillButton>
       </header>
       <main className="mx-auto max-w-4xl px-4 py-10">{children}</main>
     </div>
@@ -215,8 +210,8 @@ function Dots({ score }: { score: number }) {
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="rounded-card border border-line bg-panel p-4">
-      <h2 className="font-mono text-xs tracking-widest text-ink-eyebrow uppercase">{title}</h2>
+    <section className={`p-4 ${panel}`}>
+      <Eyebrow>{title}</Eyebrow>
       <div className="mt-3">{children}</div>
     </section>
   );
@@ -271,7 +266,7 @@ function BoardReplay(props: { view: DebriefView; index: number | null; onIndex: 
               B{board.rev} · {mmss(board.created_ms)}
             </span>
           </div>
-          <div className="relative mt-3 h-[420px] overflow-hidden rounded-card border border-line">
+          <div className="relative mt-3 h-[420px] overflow-hidden rounded-panel border border-line">
             <EdgeMarkerDefs />
             <ReactFlow
               key={board.rev} /* refit for each revision */
