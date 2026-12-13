@@ -105,7 +105,11 @@ fails, try a bigger open model for the observer only.
 **Exit:** scoring within ±1 of the human reviewer on ≥ 80% of dimensions.
 
 ## Phase 5 — Product hardening
-- [ ] Auth, session history, per-user usage caps (cost per session tracked in `llm_calls`)
+- [x] Auth: GitHub + Google OAuth (Authlib), one user per verified email, signed HTTP-only session cookie,
+      dev login behind DEV_LOGIN for local use
+- [x] Session history (`GET /api/sessions`, home page list) and owner-only debriefs
+- [x] Per-user caps over 24 h: interviews started and LLM spend (from `llm_calls`), 429 when reached
+- [ ] Register the GitHub and Google OAuth apps and set their client ids/secrets
 - [ ] Provider failover per call site; agent crash recovery; text-only fallback mode
 - [ ] Deploy: api + static web (Fly/Render/Cloud Run), agent (LiveKit Cloud agents or container host),
       Kokoro TTS host if chosen, managed Postgres

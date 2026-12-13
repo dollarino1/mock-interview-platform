@@ -132,8 +132,9 @@ Observer and scoring calls are off the critical path.
 ## Data model (Postgres)
 
 ```
-users(id, email, created_at)
-sessions(id, user_id, problem_id, level, status, started_at, ended_at, livekit_room)
+users(id, email unique, name, avatar_url, created_at)
+user_identities(provider, subject, user_id)                                      PK(provider, subject)
+interview_sessions(id, user_id, problem_id, level, status, created_at, started_at, ended_at, livekit_room)
 transcript_segments(session_id, seq, speaker, text, interrupted, created_ms)    PK(session_id, seq)
 board_revisions(session_id, rev, graph jsonb, layout jsonb, created_ms)         PK(session_id, rev)
 observations(session_id, id, rev, priority, observation, suggested_question,
