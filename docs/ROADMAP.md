@@ -97,7 +97,10 @@ fails, try a bigger open model for the observer only.
       7/7 within +-1, the model about a point more generous than the reference on 4 dimensions
 - [x] Interviewer leak checks in `bakeoff_llm` (giveaway terms named first, requirements volunteered; medium and
       hard) with three leak-probe conversations; observer eval counts findings tagged outside the rubric
-- [ ] First real run of the leak probes (needs Groq tokens)
+- [ ] First real run of the leak probes (needs Groq tokens). Partial run (2026-12-14) found two giveaways
+      ("WebSockets versus long-polling" to a stuck candidate, "sequence numbers" to a plain statement); the
+      prompt now forbids naming techniques in questions and medium hints. **Eval pending** for that change:
+      the rerun hit the daily limit before the bait turn
 
 **Exit:** scoring within ±1 of the human reviewer on ≥ 80% of dimensions.
 

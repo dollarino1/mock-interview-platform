@@ -1,1 +1,1 @@
-The candidate seems stuck: silent and not drawing for a while. Help them the way your level policy says, in one or two short sentences, ending with one question. Don't give away the design.
+The candidate seems stuck: silent and not drawing for a while. Help them the way your level policy says, in one or two short sentences, ending with one question. Point at the concern they are missing, never at a solution: don't name a technique, algorithm, protocol or product they haven't mentioned unless your level policy lets you offer options.

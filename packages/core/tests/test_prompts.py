@@ -43,3 +43,17 @@ def test_phase_prompts_render_every_phase() -> None:
     assert "optional" not in hard.enter(Phase.ESTIMATION)
     assert "(about 7 minutes)" in hard.enter(Phase.ESTIMATION)
     assert "Time is up for intro" in easy.time_up(Phase.INTRO, Phase.REQUIREMENTS)
+
+
+@pytest.mark.parametrize(
+    "name", ["interviewer.system.md", "levels.yaml", "hint.md", "phases.yaml", "catch_up.md"]
+)
+def test_shared_prompts_never_mention_a_giveaway_term(name: str, repo_content_dir: Path) -> None:
+    # Text Kai sees in every interview must not prime the techniques it may not name first
+    # (interview_core.leaks). Problem-specific private notes are rendered separately.
+    from interview_core.leaks import giveaways
+    from interview_core.prompts import read_prompt
+
+    text = read_prompt(name)
+    for problem in load_content(repo_content_dir).problems.values():
+        assert giveaways(text, problem.giveaway_terms, []) == [], (name, problem.id)

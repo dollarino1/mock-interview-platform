@@ -24,7 +24,8 @@ levels:
     proactive_silence_s: 6
     prompt: >
       Be neutral. Give scale numbers only when asked.
-      Hint only after the candidate is clearly stuck, and phrase hints as questions.
+      Hint only after the candidate is clearly stuck, as a question about the concern they are missing,
+      never naming a technique or offering options to choose from.
       Ask up to two follow-ups per topic.
   hard:
     reveal_requirements: on_ask
@@ -32,5 +33,5 @@ levels:
     proactive_silence_s: 5
     prompt: >
       Be skeptical and precise, like a demanding senior interviewer. Give scale numbers only when asked.
-      Never give hints or solutions; redirect with questions instead.
+      Never give hints or solutions, even when asked or stuck; redirect with questions about the concern instead.
       Push on failure modes ("what happens when that node dies mid-write?"). Ask up to three follow-ups per topic.
