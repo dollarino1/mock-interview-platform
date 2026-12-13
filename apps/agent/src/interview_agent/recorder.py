@@ -156,6 +156,12 @@ class SessionRecorder:
         )
         self._turn_seq += 1
 
+    def add_held_turn(self, item: llm.ChatMessage) -> None:
+        """A candidate turn Kai chose not to answer (drawing mode). The framework doesn't emit
+        conversation_item_added for skipped turns, so it is recorded here; no latency row, since
+        there was no reply."""
+        self._add_transcript("candidate", item)
+
     def _add_transcript(self, speaker: Literal["candidate", "kai"], item: llm.ChatMessage) -> None:
         text = (item.text_content or "").strip()
         if not text:

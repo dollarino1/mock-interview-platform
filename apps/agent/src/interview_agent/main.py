@@ -35,7 +35,7 @@ from livekit.plugins import silero
 from pydantic import ValidationError
 
 from interview_agent.board import BoardTracker
-from interview_agent.interviewer import Interviewer
+from interview_agent.interviewer import CATCH_UP, Interviewer
 from interview_agent.observations import ObservationQueue, TurnPolicy
 from interview_agent.observer_runner import ObserverRunner
 from interview_agent.pipeline import build_interviewer_llm, build_stt, build_tts, missing_env
@@ -121,15 +121,22 @@ async def entrypoint(ctx: JobContext) -> None:
         match msg:
             case BoardUpdated():
                 if board.accept(msg):
+                    policy.board_changed(time.monotonic())
                     recorder.add_board(msg)
                     observer.notify()
             case ChatMessage():
+                # Typing to Kai is always addressed to Kai, even mid-drawing.
+                policy.replied()
                 _, note = await kai.prepare_reply()  # board context + observer note, as for speech
                 session.interrupt()
                 session.generate_reply(user_input=msg.text, instructions=note or NOT_GIVEN)
 
     kai = Interviewer(
-        instructions=render_interviewer_prompt(problem), board=board, queue=queue, recorder=recorder
+        instructions=render_interviewer_prompt(problem),
+        board=board,
+        queue=queue,
+        policy=policy,
+        recorder=recorder,
     )
     background: set[asyncio.Task[None]] = set()
 
@@ -141,13 +148,22 @@ async def entrypoint(ctx: JobContext) -> None:
     ctx.room.register_text_stream_handler(DATA_TOPIC, on_data)
 
     async def speak_proactively() -> None:
-        """Raise a high-priority observation when the candidate has gone quiet."""
+        """Speak up unprompted, only once the candidate has stopped talking and drawing:
+        a catch-up reply to thinking-aloud Kai held back, or else a high-priority observation."""
         while True:
             await asyncio.sleep(0.5)
             now = time.monotonic()
-            if not policy.proactive_due(now):
+            if policy.catch_up_due(now):
+                # One interjection, not two: a pending observation rides along as the note.
+                policy.spoke_proactively(now)
+                _, note = await kai.prepare_reply()
+                session.generate_reply(instructions=f"{CATCH_UP}\n{note}" if note else CATCH_UP)
                 continue
-            item = queue.take(now, min_priority=Priority.HIGH)
+            if not policy.proactive_due(now) or board.latest is None:
+                continue
+            # Only about the board as it is now: after an edit the issue may already be fixed, and
+            # the finding can still come up in a reply, where Kai sees the latest [Board] delta.
+            item = queue.take(now, min_priority=Priority.HIGH, rev=board.latest.rev)
             if item is None:
                 continue
             policy.spoke_proactively(now)

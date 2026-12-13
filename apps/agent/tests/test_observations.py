@@ -1,9 +1,13 @@
+import pytest
 from interview_agent.observations import (
+    BOARD_IDLE_S,
+    DRAWING_S,
     EXPIRE_S,
     PROACTIVE_GAP_S,
     ObservationQueue,
     Queued,
     TurnPolicy,
+    addressed_to_kai,
 )
 from interview_core.observer import Observation, Priority
 from interview_core.problem import Level
@@ -60,3 +64,63 @@ def test_proactive_rate_limit() -> None:
     policy.agent_state("listening", 12)
     assert not policy.proactive_due(8 + PROACTIVE_GAP_S - 1)
     assert policy.proactive_due(8 + PROACTIVE_GAP_S)
+
+
+def test_take_with_rev_only_returns_an_observation_about_that_board() -> None:
+    queue = ObservationQueue()
+    queue.push(_q(Priority.HIGH))  # made from rev 1
+    assert queue.take(1, min_priority=Priority.HIGH, rev=2) is None  # board moved on
+    assert queue.take(1, min_priority=Priority.HIGH, rev=1) is not None
+
+
+def test_proactive_waits_for_the_board_to_go_idle() -> None:
+    policy = TurnPolicy(Level.HARD)  # 5 s of silence
+    policy.agent_state("listening", 0)
+    policy.board_changed(10)  # silent, but drawing
+    assert not policy.proactive_due(15)
+    assert not policy.proactive_due(10 + BOARD_IDLE_S - 1)
+    assert policy.proactive_due(10 + BOARD_IDLE_S)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Can you remind me what we're designing?",
+        "kai, is that enough detail",
+        "what about the read path",
+        "Okay, that's it for the high-level design.",
+        "Does that make sense",
+    ],
+)
+def test_addressed_to_kai(text: str) -> None:
+    assert addressed_to_kai(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Right. Right.", "and", "Probably I start with a client.", "Thank you.", "I'm sorry."],
+)
+def test_thinking_aloud_is_not_addressed_to_kai(text: str) -> None:
+    assert not addressed_to_kai(text)
+
+
+def test_held_turns_get_one_catch_up_after_drawing_and_talking_stop() -> None:
+    policy = TurnPolicy(Level.EASY)  # 8 s of silence
+    policy.agent_state("listening", 0)
+    policy.board_changed(10)
+    assert policy.drawing(10 + DRAWING_S - 1)
+    policy.hold()  # Kai stayed quiet on a thinking-aloud turn
+    assert not policy.catch_up_due(15)  # still drawing
+    assert not policy.catch_up_due(10 + DRAWING_S - 1)
+    assert policy.catch_up_due(10 + DRAWING_S)  # quiet >= 8 s and the board idle
+    policy.spoke_proactively(10 + DRAWING_S)
+    assert not policy.catch_up_due(60)  # owed reply was given
+    assert not policy.proactive_due(60)  # and it counts toward the proactive gap
+
+
+def test_a_normal_reply_clears_a_held_turn() -> None:
+    policy = TurnPolicy(Level.EASY)
+    policy.agent_state("listening", 0)
+    policy.hold()
+    policy.replied()
+    assert not policy.catch_up_due(100)
