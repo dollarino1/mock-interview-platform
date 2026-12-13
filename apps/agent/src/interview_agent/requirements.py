@@ -18,6 +18,13 @@ class RevealedRequirements:
         self._revealed: list[int] = list(range(len(hidden))) if mode == "upfront" else []
         self._new: list[tuple[int, float]] = [(i, start) for i in self._revealed]
 
+    def restore(self, numbers: list[int]) -> None:
+        """A replacement agent: these were already told (and recorded) by the agent before it.
+        Requirements shown up front but never recorded (it dropped first) are still recorded."""
+        told = {n - 1 for n in numbers if 1 <= n <= len(self._hidden)}
+        self._revealed = sorted(told | set(self._revealed))
+        self._new = [(i, at) for i, at in self._new if i not in told]
+
     @property
     def count(self) -> int:
         return len(self._revealed)

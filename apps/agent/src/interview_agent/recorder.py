@@ -24,6 +24,7 @@ from interview_core.records import (
     PhaseRecord,
     RequirementRecord,
     SessionRecords,
+    SessionState,
     TranscriptSegment,
     TurnLatency,
 )
@@ -105,6 +106,7 @@ class SessionRecorder:
         )
         self._path = f"/api/internal/sessions/{session_id}/records"
         self._finished_path = f"/api/internal/sessions/{session_id}/finished"
+        self._state_path = f"/api/internal/sessions/{session_id}/state"
         self._stack = stack
         self._t0 = time.monotonic()
         self._pending = _Pending()
@@ -248,9 +250,27 @@ class SessionRecorder:
     def start(self) -> None:
         self._task = asyncio.create_task(self._run(), name="recorder-flush")
 
-    async def aclose(self) -> None:
-        """Job shutdown: send what's left, then tell the API the session is finished so it scores
-        the debrief. Called once per job, whether the interview ended or the candidate left."""
+    async def fetch_state(self) -> SessionState:
+        """A replacement agent's starting point: what the previous agent recorded."""
+        res = await self._http.get(self._state_path)
+        res.raise_for_status()
+        return SessionState.model_validate_json(res.content)
+
+    def resume(self, state: SessionState) -> None:
+        """Continue the dropped agent's records: same session clock, sequence numbers carry on
+        (a restarted seq would collide with saved rows and be dropped by the API)."""
+        self._t0 = time.monotonic() - state.elapsed_ms / 1000
+        self._transcript_seq = max((t.seq for t in state.transcript), default=-1) + 1
+        self._phase_seq = max((p.seq for p in state.phases), default=-1) + 1
+        self._turn_seq = state.next_turn_seq
+        now = time.monotonic()
+        for t in state.transcript[-20:]:  # the observer's said-vs-drawn window
+            self._recent.append((now, TranscriptLine(t.speaker, t.text)))
+
+    async def aclose(self, *, report_finished: bool) -> None:
+        """Job shutdown: send what's left and, if the interview is really over (it finished, or
+        the candidate left), tell the API so it scores the debrief. An agent that dropped for any
+        other reason doesn't: a replacement can pick the session up."""
         if self._task:
             self._task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -260,11 +280,12 @@ class SessionRecorder:
             await self.flush()  # one more try: scoring reads what reached the API
         if not self._pending.batch().is_empty:
             log.error("finishing with unsent records; the debrief will miss them")
-        try:
-            res = await self._http.post(self._finished_path)
-            res.raise_for_status()
-        except httpx.HTTPError as e:
-            log.error("could not report the session finished (no debrief): %s", e)
+        if report_finished:
+            try:
+                res = await self._http.post(self._finished_path)
+                res.raise_for_status()
+            except httpx.HTTPError as e:
+                log.error("could not report the session finished (no debrief): %s", e)
         await self._http.aclose()
 
     async def _run(self) -> None:

@@ -13,8 +13,10 @@
 """
 
 import time
+from typing import Literal
 
 from interview_core.prompts import read_prompt
+from interview_core.records import TranscriptSegment
 from interview_core.tools import (
     PHASE_DONE,
     REQUIREMENT_REVEALED,
@@ -53,8 +55,16 @@ class Interviewer(Agent):
         phases: PhaseDirector,
         requirements: RevealedRequirements,
         recorder: SessionRecorder,
+        history: list[TranscriptSegment] | None = None,
     ) -> None:
+        """`history`: a replacement agent's transcript so far, so Kai continues the same
+        conversation; the current [Phase] message follows it."""
         opening = llm.ChatContext.empty()
+        for line in history or []:
+            role: Literal["user", "assistant"] = (
+                "user" if line.speaker == "candidate" else "assistant"
+            )
+            opening.add_message(role=role, content=line.text)
         opening.add_message(role="system", content=phases.opening())
         super().__init__(instructions=instructions, chat_ctx=opening)
         self._board = board

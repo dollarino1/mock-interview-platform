@@ -1,0 +1,1 @@
+You lost the connection for a moment and are back in the same interview; the conversation so far is above. In one short sentence, apologise for the interruption, then pick up exactly where you left off, ending with one question. Don't re-introduce yourself or the problem.

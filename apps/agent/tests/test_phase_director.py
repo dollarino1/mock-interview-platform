@@ -92,3 +92,27 @@ def test_timeline_records_start_changes_and_finish_but_not_nudges() -> None:
         # Wrap-up's own 120% (1860 + 288 s) would land after the session end (2100 s): the end wins.
         ("finish", "deadline"),
     ]
+
+
+def test_a_replacement_resumes_the_phase_and_clock_without_relogging() -> None:
+    from interview_core.records import PhaseRecord, SessionState
+
+    state = SessionState(
+        elapsed_ms=400_000,  # 400 s into an easy 35-minute session
+        transcript=[],
+        phases=[
+            PhaseRecord(seq=0, phase="intro", event="start", reason="start", at_ms=0),
+            PhaseRecord(
+                seq=1, phase="requirements", event="advance", reason="signal", at_ms=60_000
+            ),
+            PhaseRecord(seq=2, phase="estimation", event="advance", reason="time", at_ms=360_000),
+        ],
+        revealed=[],
+        next_turn_seq=0,
+    )
+    d = PhaseDirector.resumed(Level.EASY, 35, 10_000.0, state)
+    assert d.controller.phase is Phase.ESTIMATION
+    assert d.controller.phase_elapsed_s(10_000.0) == 40  # entered 40 s before the drop
+    assert d.controller.remaining_s(10_000.0) == 2100 - 400
+    assert d.drain_timeline() == []  # already saved by the first agent
+    assert '"estimation"' in d.opening()

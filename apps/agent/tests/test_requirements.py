@@ -41,3 +41,12 @@ def test_new_reveals_are_drained_once_with_their_time() -> None:
     assert (record.number, record.text, record.revealed_ms) == (3, HIDDEN[2], 12500)
     r.reveal(3, 20)  # already revealed: nothing new
     assert r.drain_new(_ms) == []
+
+
+def test_restored_reveals_are_not_recorded_again() -> None:
+    r = RevealedRequirements(HIDDEN, "on_ask", start=0)
+    r.restore([2])
+    assert r.status().revealed == ["Links can expire"] and r.drain_new(_ms) == []
+    upfront = RevealedRequirements(HIDDEN, "upfront", start=0)
+    upfront.restore([1, 2])  # the first agent recorded 1 and 2 before it dropped
+    assert [x.number for x in upfront.drain_new(_ms)] == [3]  # only the unrecorded one

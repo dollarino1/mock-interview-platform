@@ -68,7 +68,7 @@ def test_pairs_each_reply_with_the_turn_it_answers() -> None:
         _say(rep, "user", end_of_turn_delay=0.4, transcription_delay=0.25)
         _say(rep, "assistant", llm_node_ttft=0.2, tts_node_ttfb=0.15, e2e_latency=1.1)
         rep.on_metrics(_llm_metrics(ttft=-1))  # no tokens produced
-        await rep.aclose()
+        await rep.aclose(report_finished=True)
 
     asyncio.run(run())
 
@@ -98,7 +98,7 @@ def test_server_error_keeps_records_for_next_flush() -> None:
         await rep.flush()  # 503: requeued
         await rep.flush()  # 204: sent
         await rep.flush()  # nothing left: no request
-        await rep.aclose()
+        await rep.aclose(report_finished=True)
 
     asyncio.run(run())
     assert len(bodies) == 2
@@ -118,7 +118,7 @@ def test_client_error_drops_batch_instead_of_retrying_forever() -> None:
         rep.on_metrics(_llm_metrics())
         await rep.flush()
         await rep.flush()
-        await rep.aclose()
+        await rep.aclose(report_finished=True)
 
     asyncio.run(run())
     assert calls == 1
@@ -139,7 +139,7 @@ def test_transcript_records_and_recent_window() -> None:
             ConversationItemAddedEvent(item=llm.ChatMessage(role="system", content=["[Board] x"]))
         )
         recent = [f"{t.speaker}:{t.text}" for t in rep.recent_transcript()]
-        await rep.aclose()
+        await rep.aclose(report_finished=True)
         return recent
 
     recent = asyncio.run(run())
@@ -168,7 +168,7 @@ def test_failed_send_keeps_newer_observation_state() -> None:
         rep.add_observation(item)
         await rep.flush()  # 503: the queued version is put back, behind the newer "used" one
         await rep.flush()
-        await rep.aclose()
+        await rep.aclose(report_finished=True)
 
     asyncio.run(run())
     assert bodies[0]["observations"][0]["used_how"] is None
@@ -186,7 +186,57 @@ def test_close_flushes_then_reports_the_session_finished() -> None:
     async def run() -> None:
         rep = _reporter(handler, raw=True)
         rep.on_metrics(_llm_metrics())
-        await rep.aclose()
+        await rep.aclose(report_finished=True)
 
     asyncio.run(run())
     assert paths == ["records", "finished"]  # scoring starts only after the final records
+
+
+def test_an_agent_that_merely_dropped_does_not_report_finished() -> None:
+    paths: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        paths.append(req.url.path.rsplit("/", 1)[-1])
+        return httpx.Response(204)
+
+    async def run() -> None:
+        rep = _reporter(handler, raw=True)
+        rep.on_metrics(_llm_metrics())
+        await rep.aclose(report_finished=False)
+
+    asyncio.run(run())
+    assert paths == ["records"]  # flushed, but the session stays open for a replacement
+
+
+def test_resume_continues_sequence_numbers_and_the_session_clock() -> None:
+    from interview_core.records import PhaseRecord, SessionState, TranscriptSegment
+
+    sent: list[dict[str, Any]] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(req.content))
+        return httpx.Response(204)
+
+    state = SessionState(
+        elapsed_ms=120_000,
+        transcript=[
+            TranscriptSegment(seq=0, speaker="kai", text="Hi.", created_ms=0),
+            TranscriptSegment(
+                seq=7, speaker="candidate", text="So the cache...", created_ms=110_000
+            ),
+        ],
+        phases=[PhaseRecord(seq=0, phase="intro", event="start", reason="start", at_ms=0)],
+        revealed=[],
+        next_turn_seq=4,
+    )
+
+    async def run() -> None:
+        rep = _reporter(handler)
+        rep.resume(state)
+        _say(rep, "user")
+        await rep.flush()
+
+    asyncio.run(run())
+    [segment] = sent[0]["transcript"]
+    assert segment["seq"] == 8  # carries on after the dropped agent's last line
+    assert segment["created_ms"] >= 120_000  # same session clock, not restarted at zero

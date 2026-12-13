@@ -48,6 +48,23 @@ class PhaseController:
         self._nudged = False
         self._finished = False
 
+    @classmethod
+    def resumed(
+        cls,
+        level: Level,
+        duration_min: float,
+        now: float,
+        *,
+        elapsed_s: float,
+        phase: Phase,
+        phase_elapsed_s: float,
+    ) -> "PhaseController":
+        """Continue a session a dropped agent started: same deadlines, same phase and phase age."""
+        c = cls(level, duration_min, start=now - elapsed_s)
+        c._index = PHASE_ORDER.index(phase)
+        c._phase_start = now - phase_elapsed_s
+        return c
+
     @property
     def phase(self) -> Phase:
         return PHASE_ORDER[self._index]

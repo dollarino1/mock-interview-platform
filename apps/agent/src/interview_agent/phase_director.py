@@ -18,6 +18,7 @@ from interview_core.messages import PhaseUpdated
 from interview_core.phases import PHASE_ORDER, Phase
 from interview_core.problem import Level
 from interview_core.prompts import PhasePrompts
+from interview_core.records import SessionState
 
 from interview_agent.phase_controller import PhaseController, PhaseEvent
 
@@ -53,6 +54,27 @@ class PhaseDirector:
         self._prompts = PhasePrompts(level, duration_min)
         self._ended_by_signal = False
         self._timeline = [TimelineEntry(self.controller.phase, "start", "start", start)]
+
+    @classmethod
+    def resumed(
+        cls, level: Level, duration_min: float, now: float, state: SessionState
+    ) -> "PhaseDirector":
+        """Pick up a dropped agent's session at its current phase. Nothing is re-logged: the
+        timeline so far is already saved."""
+        director = cls(level, duration_min, start=now - state.elapsed_ms / 1000)
+        director._timeline = []
+        entered = [p for p in state.phases if p.event != "finish"]
+        if entered:
+            current = entered[-1]
+            director.controller = PhaseController.resumed(
+                level,
+                duration_min,
+                now,
+                elapsed_s=state.elapsed_ms / 1000,
+                phase=current.phase,
+                phase_elapsed_s=max(0, state.elapsed_ms - current.at_ms) / 1000,
+            )
+        return director
 
     def drain_timeline(self) -> list[TimelineEntry]:
         """Timeline entries since the last call (the recorder ships them to the API)."""

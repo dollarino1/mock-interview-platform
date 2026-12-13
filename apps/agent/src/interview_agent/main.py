@@ -12,6 +12,7 @@ import logging
 import sys
 import time
 
+import httpx
 from dotenv import load_dotenv
 from interview_core.content import ContentBank, load_content
 from interview_core.dispatch import AGENT_NAME, DispatchMetadata
@@ -27,6 +28,7 @@ from interview_core.messages import (
 )
 from interview_core.observer import Priority, render_observer_prompt
 from interview_core.prompts import read_prompt, render_interviewer_prompt
+from interview_core.records import SessionState
 from livekit import rtc
 from livekit.agents import (
     NOT_GIVEN,
@@ -59,6 +61,20 @@ FINISH_PAUSE_S = 1.0
 FINISH_GRACE_S = 20.0
 """...but no longer than this: the session must end."""
 HINT = read_prompt("hint.md").strip()
+RESUME = read_prompt("resume.md").strip()
+"""Kai's first words as a replacement agent: a short apology, then carry on."""
+
+
+async def _resume_state(recorder: SessionRecorder) -> SessionState | None:
+    """What the dropped agent recorded. If the API can't be reached, start fresh rather than
+    leave the candidate alone in the room (logged loudly: the interview restarts)."""
+    try:
+        return await recorder.fetch_state()
+    except httpx.HTTPError:
+        log.exception("couldn't load the session state; starting the interview over")
+        return None
+
+
 """Owed when the candidate is stuck (levels.yaml hint_after_s)."""
 
 
@@ -94,15 +110,24 @@ async def entrypoint(ctx: JobContext) -> None:
         session_id=meta.session_id,
         stack=Stack(stt=stt.label, llm_provider=llm.provider, llm_model=llm.model, tts=tts.label),
     )
-    board = BoardTracker()
+    # A replacement for an agent that dropped continues from what it recorded.
+    state = await _resume_state(recorder) if meta.resume else None
+    board = BoardTracker()  # the browser resends the board when an agent joins
     queue = ObservationQueue()
     policy = TurnPolicy(problem.level)
-    phases = PhaseDirector(problem.level, problem.duration_min, start=time.monotonic())
+    now = time.monotonic()
+    if state is None:
+        phases = PhaseDirector(problem.level, problem.duration_min, start=now)
+    else:
+        recorder.resume(state)
+        phases = PhaseDirector.resumed(problem.level, problem.duration_min, now, state)
     requirements = RevealedRequirements(
         problem.requirements_hidden,
         level_policy(problem.level).reveal_requirements,
-        start=time.monotonic(),
+        start=now,
     )
+    if state is not None:
+        requirements.restore(state.revealed)
     observer = ObserverRunner(
         route=llm_clients.route(CallSite.OBSERVER),
         system_prompt=render_observer_prompt(problem, content.rubrics[problem.rubric]),
@@ -161,6 +186,7 @@ async def entrypoint(ctx: JobContext) -> None:
         phases=phases,
         requirements=requirements,
         recorder=recorder,
+        history=state.transcript if state else None,
     )
     background: set[asyncio.Task[None]] = set()
 
@@ -194,8 +220,19 @@ async def entrypoint(ctx: JobContext) -> None:
 
     ctx.room.on("participant_connected", on_participant_connected)
 
+    # The session is over only when the interview finished or the candidate left. Any other end
+    # of this job (a crash, a worker restart) leaves it open for a replacement agent.
+    over = {"interview": False, "candidate_left": False}
+
+    def on_participant_disconnected(participant: rtc.RemoteParticipant) -> None:
+        if participant.identity.startswith("candidate-"):
+            over["candidate_left"] = True
+
+    ctx.room.on("participant_disconnected", on_participant_disconnected)
+
     async def end_interview(closing: str | None) -> None:
         """Say goodbye (unless Kai already did) once the candidate pauses, then end the job."""
+        over["interview"] = True
         deadline = time.monotonic() + FINISH_GRACE_S
 
         def waiting() -> bool:
@@ -280,7 +317,8 @@ async def entrypoint(ctx: JobContext) -> None:
         # steer() is gone: hand over the last timeline entries (the finish) before the final flush.
         recorder.add_phase_events(phases.drain_timeline())
         recorder.add_requirements(requirements.drain_new(recorder.ms_at))
-        await recorder.aclose()  # final flush, then reports the session finished (scoring)
+        # Final flush; reports the session finished (scoring) only if it really is over.
+        await recorder.aclose(report_finished=over["interview"] or over["candidate_left"])
         await llm_clients.aclose()
 
     ctx.add_shutdown_callback(cleanup)
@@ -294,7 +332,10 @@ async def entrypoint(ctx: JobContext) -> None:
         record=False,
     )
     await publish_all()
-    session.generate_reply(instructions="Open the interview as described under Opening.")
+    if state is None:
+        session.generate_reply(instructions="Open the interview as described under Opening.")
+    else:
+        session.generate_reply(instructions=RESUME)
 
 
 _SERVING_COMMANDS = {"dev", "start", "console", "connect"}
